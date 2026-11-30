@@ -3,7 +3,7 @@
 Modların (ekip, diff-disiplin, kota-cubugu) hangi Claude Code sürümüne kadar gözden geçirildiğinin kaydı.
 Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
 
-- **Son bakılan sürüm:** 2.1.332 (25 Kasım 2026)
+- **Son bakılan sürüm:** 2.1.332 (25 Kasım 2026; 30 Kasım taramasında daha yenisi yoktu)
 - **Superpowers:** 7.0.2 (3 Kasım 2026), en güncel
 - **Diğer eklentiler:** design 1.2.0, cowork-plugin-management 0.2.2 (claude.ai'den eşitleniyor, kendiliğinden güncellenir); next-steps@claude-community 1.0.0
 - **Modların alt sınırı:** `engines["claude-code"] >= 2.1.287`
@@ -17,10 +17,17 @@ Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
 ## Bekleyen fırsatlar (henüz uygulanmadı)
 - `$.agent.limits()` ile eşzamanlı ajan sayısını plana yansıtmak (2.1.321–331)
 - `$.agent.list()` `idle`/`waiting` durumlarıyla takılı ajan tespiti (2.1.289); şimdiki 8 dk sessizlik tahmini yerine
-- `$.ui.notify` ile iş bitince masaüstü bildirimi (2.1.295)
 - Agent aracında `effort` parametresi: işçilere kademeye göre efor (2.1.292)
-- Doğrulama uyarısı: `agent.offer`, `agent.spawn`, `tool.call` kancalarında `.catch` yok
+- `tool.call` (ekip proje sınırı) kancası hata verirse açık kalıyor (fail-open, bilinçli). Kapalı kalması için
+  `.catch` ile ret eklemek güvenlik kararı: Yusuf'a sorulacak. `agent.offer`/`agent.spawn` için `.catch` gerekmez
+  (hata olursa motor son `next` sonucunu kullanır, iki kez başlatmaz).
 - Bağlayıcı: Microsoft 365 (SharePoint) bağlı değil; AR-GE Portal SharePoint köprüsü işleri için aday
+- Depo uzak adresi taşınmış: push "moved to https://github.com/Yhizal/Yhizal.git" diyor; `origin` güncellenmeli mi Yusuf'a sorulacak.
+
+## 30 Kasım 2026 taraması (yeni sürüm yok)
+- Claude Code 2.1.332 hâlâ en güncel; eklentiler güncel (superpowers 7.0.2, design 1.2.0, cowork 0.2.2, next-steps 1.0.0).
+- ekip 0.40.0: son kontrol sonucu `$.ui.notify` ile masaüstü bildirimi olarak da gider.
+  Not: `$.ui.notify?.()` biçimi doğrulayıcıdan geçmez (`$` her zaman doğrudan çağrılmalı); try/catch ile sarıldı.
 
 ## 2.1.331 – 2.1.332 sonucu (25 Kasım 2026)
 - ekip 0.36.0: tasarım üyelerine oturuma bağlı Figma okuma/aktarma araçları ve Claude Design (DesignSync) veriliyor (`tasarimAraclari`, `$.tool.list()`).
