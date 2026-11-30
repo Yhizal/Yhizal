@@ -1,5 +1,5 @@
 import { test, expect, mock } from 'claude-code/testing'
-import { ROLLER, SABLON_EKIPLER, DANISMAN_MODEL, ISCI_MODEL, spec, durumu, incelemePrompt, sure, planDogrula, atamalar, jsonAl, ilerleme, temaSec, TEMALAR, serit, piksel, SERIT_W, firmwareMi, VARSAYILAN_EKIP, turAdimi, kararOku, sonKontrolPrompt, elleKontrolEdilecek, semaVerisi, denetmenIstemi, denetmenPlanDogrula, uygulaPlan, akisEkle, ozetSatiri, eylemMetni, kaynakSec, yedekRapor, baglamTopla, turetilmisAkis, sonucMetni, sessizKosular, bekleyenSonuc, tasarimMi, maddeSatirlari, maddeleriBirlestir, maddeListesi, acikMaddeler, kesikMi, devamHedefi, otoDevamKarari, OTO_DEVAM_MAX, yedekSonRapor, sonRaporGecerli, istekMetni, gorselYollariBul, kararsizRet, araclariTamamla, engelliCikti, DANISMAN_ADAYLAR , kotaHatasi, yarimKaldi, devamGorevi, ilerlemeDurumu, kritikSoru, DEVAM_MAX } from './ekip.mjs'
+import { ROLLER, SABLON_EKIPLER, DANISMAN_MODEL, ISCI_MODEL, spec, durumu, incelemePrompt, sure, planDogrula, atamalar, jsonAl, ilerleme, temaSec, TEMALAR, serit, piksel, SERIT_W, firmwareMi, VARSAYILAN_EKIP, turAdimi, kararOku, sonKontrolPrompt, elleKontrolEdilecek, semaVerisi, denetmenIstemi, denetmenPlanDogrula, uygulaPlan, akisEkle, ozetSatiri, eylemMetni, kaynakSec, yedekRapor, baglamTopla, turetilmisAkis, sonucMetni, sessizKosular, bekleyenSonuc, tasarimMi, maddeSatirlari, maddeleriBirlestir, maddeListesi, acikMaddeler, kesikMi, devamHedefi, otoDevamKarari, OTO_DEVAM_MAX, yedekSonRapor, sonRaporGecerli, istekMetni, gorselYollariBul, kararsizRet, araclariTamamla, engelliCikti, DANISMAN_ADAYLAR, kotaHatasi, yarimKaldi, devamGorevi, ilerlemeDurumu, kritikSoru, DEVAM_MAX, tasarimAraclari } from './ekip.mjs'
 import { sadeSvg as semaSvg, ikonSec, adimCumlesi, eylemOzeti } from './sade.mjs'
 import { KARAR_ILKESI, ISCI_FORMAT, KADEME_EK, MODEL_PROFILI_VARSAYILAN, eforSec, profilDogrula } from './kurallar.mjs'
 
@@ -1318,4 +1318,45 @@ test('kritik soru: 2-4 seçenek, önerilen başta ve işaretli; geçersizse soru
   expect(ks.secenekler).toEqual(['Tüm sektör (Önerilen)', 'Yalnız sayfa'])
   expect(kritikSoru({ soru: 'x', secenekler: ['tek'] })).toBeNull()
   expect(kritikSoru(null)).toBeNull()
+})
+
+test('tasarım bağlayıcıları: Figma okuma/aktarma araçları ve Claude Design tasarımcıya verilir; silen ve kredi harcayan araçlar verilmez', () => {
+  const F = 'mcp__26ae5d07-0000__', M = 'mcp__737da3e9-1111__'
+  const liste = ['Read', 'DesignSync', F + 'html_to_figma', F + 'get_design_context', F + 'get_comments', F + 'generate_vector_illustration', F + 'generate_image', F + 'weave_run_model', F + 'create_branch',
+    M + 'images_generate_svg', M + 'video_generate', M + 'trash_purge', 'mcp__claude_ai_Gmail__send_message'].map(name => ({ name, description: '', mcp: name.startsWith('mcp__') }))
+  const t = tasarimAraclari(liste)
+  expect(t.araclar).toEqual([F + 'html_to_figma', F + 'get_design_context', F + 'get_comments', F + 'generate_vector_illustration', 'DesignSync'])
+  expect(t.ozet).toMatch(/^Figma \(4 araç: html_to_figma, get_design_context, get_comments, generate_vector_illustration\); Claude Design \(DesignSync\)$/)
+  expect(tasarimAraclari([{ name: 'Read' }, { name: M + 'images_generate_svg' }])).toEqual({ araclar: [], ozet: '' })   // Figma yoksa hiçbir bağlayıcı aracı eklenmez
+  expect(tasarimAraclari(undefined)).toEqual({ araclar: [], ozet: '' })
+})
+
+test('senaryo: ekip ajanının sınır dışı komutu çalışmadan reddedilir, sohbete bildirilir; olağan komut geçer', async ($, on) => {
+  const { logs } = sohbetKur($, on)
+  on('model.complete', () => ({ value: { isAnswered: true, usage: {}, text: 'x' } }) as never)
+  on('agent.spawn', (_$: unknown, e: any) => ({ model: e.model ?? 'claude-sonnet-5-5', agentId: 'k1' }) as never)
+  const calisan: string[] = []
+  on('tool.call', (_$: unknown, e: any) => (calisan.push(String(e.command)), { result: 'ok' }) as never)
+  await $.session.start({ cwd: '/proje', surface: 'terminal', isInteractive: true } as never)
+  await $.agent.spawn({ prompt: 'Kuru çalıştırma: scripts/seed_tank_panolar.py betiğini çalıştır, sayımı raporla', subagentType: 'ekip:hizli-isci', description: 'kuru çalıştırma' } as never)
+  const r1: any = await $.tool.call({ tool: 'Bash', command: 'python scripts/seed_plc_labels.py', agentId: 'k1' } as never)
+  expect(JSON.stringify(r1)).toMatch(/\[ekip sınır\] görevde adı geçmeyen veri betiği: seed_plc_labels/)
+  expect(calisan).toEqual([])                                                    // komut hiç çalışmadı
+  const r2: any = await $.tool.call({ tool: 'Bash', command: 'python scripts/seed_tank_panolar.py', agentId: 'k1' } as never)
+  expect(JSON.stringify(r2)).not.toMatch(/ekip sınır/)
+  expect(calisan).toEqual(['python scripts/seed_tank_panolar.py'])              // görevde adı geçen betik çalışır
+  await new Promise(r => setTimeout(r, 50))
+  expect(logs.join('\n')).toMatch(/⛔ Sınır dışı işlem engellendi — hizli-isci[\s\S]*seed_plc_labels/)
+})
+
+import { yedegeGec, yedekteMi, YEDEK_DANISMAN } from './ekip.mjs'
+test('Fable kotası dolunca danışman Opus max effort', () => {
+  expect(yedekteMi()).toBe(false)
+  expect(spec('danisman').model).toBe('fable')
+  yedegeGec()
+  expect(yedekteMi()).toBe(true)
+  expect(YEDEK_DANISMAN).toEqual({ model: 'opus', effort: 'max' })
+  expect(spec('danisman').model).toBe('opus')
+  expect(spec('danisman').effort).toBe('max')
+  expect(yedekteMi(Date.now() + 61 * 60_000)).toBe(false)
 })

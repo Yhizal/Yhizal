@@ -1,6 +1,7 @@
 import { sahneKaresi, hucreler, SAHNE_W, SAHNE_R } from "./sahne.mjs";
 import { svgSerit, svgDusunuyor, yuvarla } from "./svgsahne.mjs";
 import { sadeSvg, yuzde5, sureKisa, eylemOzeti } from "./sade.mjs";
+import { KART_DOSYA, SINIR_KURALLARI, kartDogrula, kartMetni, komutDenetle, yazmaDenetle, betikler, ustDizinler, envAdlari, yerelImportlar, envDosyasi, envDosyaYollari } from "./sinir.mjs";
 import { KURALLAR, KARAR_ILKESI, ISCI_FORMAT, KADEME_EK, ESIK, UZMAN_MODEL, HIZLI_MODEL, modelSec, kademe, dosyaCakismalari, yogunMu, bayrak, t2Mi, brifIzinli, uyeTablosu, brifDogrula, brifMetni, butce, butceUygula, BUTCE_AYAR, HAFIF_MODEL, MODEL_PROFILI_VARSAYILAN, profilMetni, projeProfili, stratejiEskiMi, stratejiMetni, profilDogrula, eforSec } from "./kurallar.mjs";
 
 const P = "ekip";
@@ -31,6 +32,12 @@ export const DANISMAN_ADAYLAR = ["fable", "claude-fable-5-2", "claude-fable-5-1"
 // Danışmanın eforu: güncel Fable'ın önerilen effort'u (profilden; siteden tazelenir). Profil her okunduğunda güncellenir.
 let danismanEfor = eforSec(MODEL_PROFILI_VARSAYILAN);
 export const danismanEforu = () => danismanEfor;
+// Fable kotası dolunca yönetimi en güncel Opus "max" effort'ta devralır; süre dolunca Fable yeniden denenir.
+export const YEDEK_DANISMAN = { model: "opus", effort: "max" };
+const YEDEK_SURE = 60 * 60_000;
+let yedekBitis = 0;
+export const yedekteMi = (simdi = Date.now()) => simdi < yedekBitis;
+export const yedegeGec = (simdi = Date.now()) => { yedekBitis = simdi + YEDEK_SURE; };
 const MAX_TUR = 8; // güvenlik tavanı; asıl sınır ilerleme: iki tur üst üste madde kapanmazsa durur (ilerlemeDurumu)
 export const DEVAM_MAX = 2;        // yarıda kalan işçi en fazla bu kadar kez kaldığı yerden sürdürülür
 export const SORU_MAX = 2;         // iş başına kullanıcıya en fazla bu kadar kritik soru
@@ -108,7 +115,113 @@ Mevcut kod dosyasında yalnız değişen bloğu düzenle. Çıktında ürettiği
   },
 };
 // Her işçinin talimatına kademe sınırı ve çıktı biçimi eklenir (kurallar.mjs §1, §4).
-for (const r of Object.values(ROLLER)) if (r.rol === "isci") r.prompt += `\n\n${KADEME_EK[r.model]}\n${ISCI_FORMAT}`;
+for (const r of Object.values(ROLLER)) if (r.rol === "isci") r.prompt += `\n\n${KADEME_EK[r.model]}\n${ISCI_FORMAT}\n\n${SINIR_KURALLARI}`;
+
+// ── Proje sınırı: hangi projede çalışıldığı ve nereye dokunulamayacağı (sinir.mjs). Kart proje kökündeki
+// .claude/ekip-proje.json'dan okunur; yoksa yalnız genel kurallar geçerlidir. ──
+let aktifKart;                       // undefined: henüz bakılmadı · null: proje belirlenemedi · nesne: kart
+const gorevMetni = new Map();        // koşu → görevin tam metni (açık izinler buradan okunur)
+const sinirBildirilen = new Set();
+/** Konuşmadaki araç çağrılarından dosya yolları (saf): proje kökünü bulmak için. */
+export function dosyaYollari(mesajlar) {
+  const out = [];
+  for (const m of (Array.isArray(mesajlar) ? mesajlar.slice(-80) : [])) for (const u of m.toolUses ?? []) {
+    const y = u.input?.file_path ?? u.input?.path ?? u.input?.notebook_path;
+    if (typeof y === "string" && /^([A-Za-z]:[\\/]|\/)/.test(y)) out.push(y);
+  }
+  return out;
+}
+async function projeKokuBul($, yollar) {
+  const bakilan = new Map();
+  const isaret = async d => {
+    if (bakilan.has(d)) return bakilan.get(d);
+    let v = false;
+    try { v = (await $.fs.exists(`${d}/${KART_DOSYA}`)) || (await $.fs.exists(`${d}/.git`)); } catch {}
+    bakilan.set(d, v);
+    return v;
+  };
+  const cwd = projeKlasoru.replace(/\\/g, "/").replace(/\/$/, "");
+  if (cwd && await isaret(cwd)) return cwd;
+  const say = new Map();
+  for (const y of yollar.slice(-30)) for (const d of ustDizinler(y)) {
+    if (bakilan.size > 120) break;
+    if (await isaret(d)) { say.set(d, (say.get(d) ?? 0) + 1); break; }
+  }
+  return [...say].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+}
+async function kartYukle($) {
+  let ms = [];
+  try { ms = await $.session.messages(); } catch {}
+  const kok = await projeKokuBul($, dosyaYollari(ms));
+  if (!kok) { aktifKart = null; return null; }
+  let j = null;
+  try { j = JSON.parse(String(await $.fs.read(`${kok}/${KART_DOSYA}`))); } catch {}
+  aktifKart = kartDogrula(j, kok);
+  return aktifKart;
+}
+/** Komuttaki betiklerin bağlantı kaynakları: betiğin kendisi, içe aktardığı yerel modüller (2 kat), okuduğu yapılandırma
+ *  ve .env dosyaları, kodda okunan ortam değişkenlerinin .env'deki ve bu süreçteki değerleri. [{ etiket, metin }] */
+async function baglantiKaynaklari($, komut, dizinler) {
+  const okunan = new Set(), out = [];
+  const oku = async (yol, kokler) => {
+    for (const y of [yol, ...kokler.map(d => `${d}/${yol}`)]) {
+      const n = y.replace(/\\/g, "/");
+      if (okunan.has(n)) return null;
+      try { const t = String(await $.fs.read(n)); if (t) { okunan.add(n); return { yol: n, metin: t.slice(0, 200_000) }; } } catch {}
+    }
+    return null;
+  };
+  // 1) betikler ve içe aktardıkları (en çok 2 kat, 14 dosya)
+  let sira = betikler(komut).slice(0, 3).map(b => ({ yol: b.yol, kat: 0 }));
+  const kodlar = [];
+  while (sira.length && kodlar.length < 14) {
+    const { yol, kat } = sira.shift();
+    const d = await oku(yol, dizinler);
+    if (!d) continue;
+    kodlar.push(d);
+    out.push({ etiket: kat ? `içe aktarılan ${d.yol}` : d.yol, metin: d.metin });
+    if (kat < 2) sira.push(...yerelImportlar(d.metin, d.yol).map(y => ({ yol: y, kat: kat + 1 })));
+  }
+  // 2) ortam değişkenleri: kodda okunan adlar; değerleri .env dosyalarından ve bu süreçten
+  const adlar = new Set(kodlar.flatMap(d => envAdlari(d.metin)));
+  const komutIci = new Set([...komut.matchAll(/(?:^|\s)([A-Z_][A-Z0-9_]*)=/g)].map(m => m[1]));
+  for (const yol of envDosyaYollari(komut)) {
+    const d = await oku(yol, dizinler);
+    if (!d) continue;
+    const h = envDosyasi(d.metin);
+    const ilgili = Object.entries(h).filter(([a]) => adlar.has(a) && !komutIci.has(a));
+    if (ilgili.length) out.push({ etiket: `${d.yol} → ${ilgili.map(([a]) => a).join(", ")}`, metin: ilgili.map(([a, v]) => `${a}=${v}`).join("\n") });
+  }
+  const surec = await surecOrtami($);
+  const ilgiliSurec = Object.entries(surec).filter(([a, v]) => v && (adlar.has(a) || !adlar.size) && !komutIci.has(a));
+  if (ilgiliSurec.length) out.push({ etiket: `ortam değişkeni ${ilgiliSurec.map(([a]) => a).join(", ")}`, metin: ilgiliSurec.map(([a, v]) => `${a}=${v}`).join("\n") });
+  return out;
+}
+/** Ajanın kabuğunun devraldığı yaygın bağlantı değişkenleri (Claude Code süreci ortamı). Adlar sabit: motor yalnız düz adı okur. */
+async function surecOrtami($) {
+  const h = {};
+  const al = async (ad, p) => { try { h[ad] = (await p) ?? ""; } catch {} };
+  await Promise.all([
+    al("DB_URL", $.env.get("DB_URL")), al("DATABASE_URL", $.env.get("DATABASE_URL")), al("PGHOST", $.env.get("PGHOST")),
+    al("PGPORT", $.env.get("PGPORT")), al("POSTGRES_HOST", $.env.get("POSTGRES_HOST")), al("POSTGRES_PORT", $.env.get("POSTGRES_PORT")),
+    al("SQLALCHEMY_DATABASE_URI", $.env.get("SQLALCHEMY_DATABASE_URI")), al("MQTT_HOST", $.env.get("MQTT_HOST")), al("MQTT_PORT", $.env.get("MQTT_PORT")),
+    al("API_URL", $.env.get("API_URL")), al("BASE_URL", $.env.get("BASE_URL")),
+  ]);
+  return h;
+}
+/** Ekip ajanının araç çağrısı sınırı aşıyor mu: aşıyorsa neden. Komuttaki betiklerin kaynağı da okunur (varsayılan bağlantı). */
+async function sinirKontrol($, e, kosu) {
+  if (aktifKart === undefined) await kartYukle($);
+  const arac = String(e.tool ?? "");
+  if (/^(Edit|Write|NotebookEdit|MultiEdit)$/.test(arac)) return yazmaDenetle(e.file_path ?? e.notebook_path, aktifKart);
+  if (!/^(Bash|PowerShell)$/.test(arac)) return null;
+  const komut = String(e.command ?? "");
+  const dizinler = [...[...komut.matchAll(/\bcd\s+(?:\/d\s+)?["']?([^"';&|\n]+)["']?/gi)].map(m => m[1].trim()), aktifKart?.kok].filter(Boolean);
+  const kaynak = betikler(komut).length ? await baglantiKaynaklari($, komut, dizinler) : [];
+  let hedef = "";
+  try { hedef = (await aktifEkip($)).hedef ?? ""; } catch {}
+  return komutDenetle({ komut, gorev: `${gorevMetni.get(kosu.id) ?? kosu.aciklama ?? ""}\n${hedef}`, kart: aktifKart, betikKaynak: kaynak });
+}
 
 export const SABLON_EKIPLER = [
   { ad: "Firmware ekibi", amac: "STM32 firmware geliştirme, test ve inceleme", uyeler: ["danisman", "firmware-analist", "test-yazici", "kod-inceleyici", "hizli-isci", "hafif-isci"] },
@@ -162,7 +275,7 @@ export function rolu(ekip, name) {
 }
 export function spec(name, ekip) {
   const { rol, gorev, ...r } = rolu(ekip, name);
-  return { name, ...r, ...(rol === "danisman" ? { effort: danismanEfor } : {}) };
+  return { name, ...r, ...(rol === "danisman" ? (yedekteMi() ? { ...YEDEK_DANISMAN } : { effort: danismanEfor }) : {}) };
 }
 
 // İlerleme: alt ajanın adım sayısından, bitene kadar %95'i geçmeyen yumuşak eğri.
@@ -338,6 +451,20 @@ export function araclariTamamla(tools, { tasarim = false, metin = "" } = {}) {
   if (/\b(python|py -|pytest|pip|npm|node|git|build|\.bat|\.exe|selftest|grep -c|xml\.etree|derle|çalıştır)/i.test(metin)) ekle("Bash");   // bitiş ölçütü bir komutsa
   return tools;
 }
+/** Oturumun araç listesinden tasarım üyesine verilecek bağlayıcı araçları (saf). Figma sunucusunun okuma/aktarma araçları ve
+ *  Claude Design (DesignSync). Silen/taşıyan araçlar ve kredi harcayan üretim araçları (görsel/video/model çalıştırma) verilmez. */
+export function tasarimAraclari(liste) {
+  const ts = (Array.isArray(liste) ? liste : []).map(t => String(t?.name ?? "")).filter(Boolean);
+  const sunucu = n => (n.startsWith("mcp__") && n.indexOf("__", 5) > 0 ? n.slice(0, n.indexOf("__", 5)) : "");
+  const arac = n => n.slice(sunucu(n).length + 2);
+  const figma = new Set(ts.filter(n => sunucu(n) && /figma|get_design_context|get_figjam/i.test(arac(n))).map(sunucu));
+  const IZINLI = /^(get_|list_|read_|whoami|html_to_figma|send_code_to_figma|generate_diagram|generate_vector_illustration|create_design_system_rules)/i;
+  const YASAK = /delete|remove|trash|purge|archive|share|branch|run_model|generate_image|video|audio/i;
+  const figmaAraclari = ts.filter(n => figma.has(sunucu(n)) && IZINLI.test(arac(n)) && !YASAK.test(arac(n))).slice(0, 20);
+  const design = ts.includes("DesignSync") ? ["DesignSync"] : [];
+  const ozet = [figmaAraclari.length ? `Figma (${figmaAraclari.length} araç: ${figmaAraclari.slice(0, 5).map(arac).join(", ")}${figmaAraclari.length > 5 ? "…" : ""})` : "", design.length ? "Claude Design (DesignSync)" : ""].filter(Boolean).join("; ");
+  return { araclar: [...figmaAraclari, ...design], ozet };
+}
 /** Metin tasarım/görsel iş mi (saf)? Tasarım üyesi (Skill + Artifact) ve plan ipucu buna bağlı. */
 // "/design" komut içinde YAZILAMAZ: uygulama, argümanında ikinci bir slash komutu olan komutu hiç göndermiyor ("A command
 // takes file @-mentions but no other … slash commands …, so nothing was sent"). Tasarım işi bu yüzden istekten anlaşılır:
@@ -364,7 +491,7 @@ export function planDogrula(j) {
     uyeler.push({
       name, rol: "isci", model, maxTurns: 30,
       description: tek(u.aciklama || u.ad, 150),
-      prompt: `${tek(u.talimat || u.aciklama || "", 1500)}\n\nMevcut dosyada yalnız değişen bloğu düzenle.\n${KADEME_EK[model]}\n${ISCI_FORMAT}`,
+      prompt: `${tek(u.talimat || u.aciklama || "", 1500)}\n\nMevcut dosyada yalnız değişen bloğu düzenle.\n${KADEME_EK[model]}\n${ISCI_FORMAT}\n\n${SINIR_KURALLARI}`,
       tools: tools.length ? tools : ["Read", "Grep", "Glob"],
       ...(tools.some(t => t === "Edit" || t === "Write") ? { permissionMode: "acceptEdits" } : {}),
       gorev: tek(u.gorev, 1500) + (u.bitis_olcutu ? `\nBitiş ölçütü: ${tek(u.bitis_olcutu, 300)}` : "")
@@ -606,24 +733,41 @@ function cark($) {
 }
 
 // Danışman çağrısı: en güncel Fable takma adı, olmazsa sabit sürüm, o da olmazsa Opus.
+// Fable kotası dolarsa iş durmaz: yönetim 1 saatliğine en güncel Opus'a (max effort) geçer.
 async function fable($, istek) {
   let son = { isAnswered: false, reason: "model yok" };
-  for (const model of DANISMAN_ADAYLAR) {
+  const opusMax = async () => {
+    try {
+      const r = await $.model.complete({ ...istek, ...YEDEK_DANISMAN });
+      if (r.isAnswered || r.reason === "aborted") return { ...r, model: "opus", yedek: true };
+      return kotaHatasi(r) ? { ...r, reason: "Fable ve Opus kotası doldu: sıfırlanmayı bekle", kota: true } : r;
+    } catch (err) {
+      const s = String(err);
+      return { isAnswered: false, reason: s.slice(0, 120), ...(/usage limit|rate.?limit|429/i.test(s) ? { kota: true } : {}) };
+    }
+  };
+  if (yedekteMi()) return opusMax();
+  const devral = async () => {
+    yedegeGec();
+    try { $.ui.toast("◆ Fable kotası doldu: yönetimi Opus (max effort) devraldı, iş sürüyor"); } catch {}
+    try { await $.agent.register(spec("danisman", await aktifEkip($))); } catch {}
+    return opusMax();
+  };
+  for (const model of DANISMAN_ADAYLAR.filter(m => m !== "opus")) {
     try {
       const r = await $.model.complete({ effort: danismanEfor, ...istek, model });
       if (r.isAnswered || r.reason === "aborted") return { ...r, model };
       son = r;
-      // 2.1.327+: kota dolunca hata hemen döner. Sıradaki modele (Opus) geçmek aynı kotayı bir kez daha yakar.
-      if (kotaHatasi(r)) return { ...r, reason: "kota doldu (rate limit): sıfırlanmayı bekle", kota: true };
+      if (kotaHatasi(r)) return devral();
     } catch (err) {
       son = { isAnswered: false, reason: String(err).slice(0, 120) };
-      if (/usage limit|rate.?limit|429/i.test(String(err))) return { ...son, kota: true };
+      if (/usage limit|rate.?limit|429/i.test(String(err))) return devral();
     }
   }
-  return son;
+  return opusMax();
 }
 export const kotaHatasi = r => r?.isAnswered === false && r.reason === "api-error" && (r.error === "rate_limit" || r.status === 429);
-const notu = r => (r.model && r.model !== DANISMAN_MODEL ? { not: `fable erişilemedi, ${r.model} kullanıldı` } : {});
+const notu = r => (r.yedek ? { not: "Fable kotası doldu, yönetim Opus (max effort)" } : r.model && r.model !== DANISMAN_MODEL ? { not: `fable erişilemedi, ${r.model} kullanıldı` } : {});
 
 async function sor($, soru) {
   const ekip = await aktifEkip($);
@@ -657,6 +801,9 @@ ${KURALLAR}
 
 "degerlendirme" alanı: iş yoğunsa §4'teki yoğun rapor (Sonuç, Karşılaştırma tablosu, Bulgular, Açık uçlar; üye tablosunu YAZMA, telemetriden eklenir), basitse ≤5 satır düz metin. Son satır: "Karar: devam|bitir — <tek satır gerekçe>".
 ${KARAR_ILKESI}
+
+${SINIR_KURALLARI}
+İşçinin "SINIR:" satırı = bir komut proje sınırı nedeniyle çalıştırılmadı. O adımı YAPILMADI say. Görev sınır içindeyse (doğru betik, bu projenin ucu) betiğin tam adını ve bağlantıyı açıkça yazarak yeniden ata; kartın YASAK listesine giriyorsa yeniden atama, "kullanicidan"a yaz. "ÇALIŞTIRILDI:" satırı olmayan veri/servis adımını yapılmış sayma.
 
 İstek maddeleri: her maddenin durumunu işçilerin "MADDE #n" satırlarına ve kanıta göre ver. Yapılmamış ya da kısmen kalan her madde için "sonraki" ile yeni görev ata (ön koşul eksikse önce ön koşulu çözen görevi; işçi "KARAR GEREKİR" dediyse kararı SEN ver ve görevi buna göre yaz). Bir maddeyi açık bırakmanın tek geçerli nedeni DIŞ engeldir (karar ilkesi 3); "kullanıcı kararı bekleniyor" geçerli neden değildir. İşçi "dokunmadım/yapmadım" dediyse ön koşula bakıp bakmadığını sorgula; bakmadıysa yeniden ata. "kullanicidan" yalnız DIŞ engeller içindir (ör. "uzak depo adresi nedir?"); tasarım/teknik seçim sorusu YAZMA. "bitti": true yalnız tüm maddeler yapıldıysa ya da kalanlar DIŞ engelliyse; tur sınırı yüzünden kalan iş varsa "bitti": false ve "sonraki" dolu olsun.
 KRİTİK SORU (çok seyrek): Kararı normalde SEN verirsin ve iş bitene kadar sürdürürsün. Yalnız geri alınamaz, donanıma/veriye zarar verebilecek ya da ciddi maliyetli bir seçimde ve makul bir varsayım yapamıyorsan "kritik_soru" doldur: kısa soru, 2-4 seçenek, önerdiğin seçenek. Aksi halde null.
@@ -975,7 +1122,10 @@ async function kur($, hedef) {
   }
   const tasarimNotu = tasarimMi(hedef) ? "\n\nTASARIM İŞİ: kullanıcı /design ile /ekip'i aynı mesajda kullanamaz; tasarım kısmını ekibe sen ver. En az bir üyeyi tasarım üyesi yap (ad: \"tasarimci\"; araclar: Read, Glob, Edit, Write, Bash, Skill, Artifact; model: opus). Talimatına design becerilerini Skill aracıyla çağırmasını yaz (design:design-critique, design:design-system, design:ux-copy, design:accessibility-review, design:design-handoff). Görsel varlık SVG olarak projeye yazılır; kod uygulaması ayrı bir üyede, tasarım çıktısına bağımlı olsun." : "";
   const planNotu = planModu ? "\n\nPLAN MODU AÇIK: kullanıcı oturumu plan modunda, ajanlar dosya değiştiremez. Her görevi salt-okur analiz olarak yaz; bitis_olcutu somut bir rapor (bulgu + önerilen değişiklik) olsun; Edit/Write/Bash verme." : "";
-  const temel = `Hedef: ${hedef}${baglamBolumu(bag)}${tasarimNotu}${planNotu}\n\n${butceSatiri(b)}${stratejiBolumu(st)}`;
+  // Proje kimliği ve sınırları: ekip hangi projede olduğunu ve nereye dokunamayacağını bilerek başlar.
+  const kart = await kartYukle($);
+  const sinirNotu = `\n\n${kartMetni(kart)}\nVeri betiği ya da servis/veritabanı komutu içeren görevde betiğin TAM dosya adını ve bağlanacağı ucu yaz (ajan görevde adı geçmeyen veri betiğini çalıştıramaz); kuru çalıştırma varsayılandır, yazma yalnız kullanıcı istediyse. Kartın YASAK listesindeki hiçbir şeyi göreve yazma.`;
+  const temel = `Hedef: ${hedef}${baglamBolumu(bag)}${tasarimNotu}${planNotu}${sinirNotu}\n\n${butceSatiri(b)}${stratejiBolumu(st)}`;
   let r = await fable($, { system: KUR_SISTEM, prompt: temel, maxTokens: 9000, timeoutMs: 240_000 });
   let taslak = r.isAnswered ? planDogrula(jsonAl(r.text)) : null;
   // Okunamayan cevap (sohbet cevabı, soru, kod bloğu, kesik JSON): bir kez, yalnız-JSON uyarısıyla yeniden sor.
@@ -997,6 +1147,20 @@ async function kur($, hedef) {
   if (taslak) {
     const uyeler = butceUygula(taslak.uyeler, b.ayar).map(indir);
     for (const u of uyeler) if (u.bagimli && !uyeler.some(x => x.name === u.bagimli)) u.bagimli = "";
+    for (const u of uyeler) u.prompt += `\n\n${kartMetni(kart)}`; // her üye proje kartını sistem talimatında taşır
+    // Tasarım desteği: oturuma bağlı tasarım bağlayıcılarının (Figma, Claude Design) araçları tasarım üyelerine verilir.
+    const tasarimcilar = uyeler.filter(u => tasarimMi(`${u.name} ${u.description} ${u.gorev}`));
+    if (tasarimcilar.length) {
+      let ta = { araclar: [], ozet: "" };
+      try { ta = tasarimAraclari(await $.tool.list()); } catch {}
+      if (ta.araclar.length) {
+        for (const u of tasarimcilar) {
+          u.tools = [...new Set([...u.tools, ...ta.araclar])];
+          u.prompt += `\n\nBağlı tasarım bağlayıcıları (araç listende): ${ta.ozet}. Tasarım bağlamını okumak, taslağı Figma'ya aktarmak ya da şema üretmek işine yarıyorsa kullan; yaramıyorsa SVG dosyasıyla devam et. Kredi harcayan üretim araçlarını kullanma.`;
+        }
+        akisEkle("danisman", `tasarım bağlayıcıları tasarımcıya verildi: ${ta.ozet}`, "danışman");
+      }
+    }
     taslak = { ...taslak, uyeler, butce: b.seviye };
   }
   await $.state.set(TASLAK, taslak
@@ -1036,7 +1200,7 @@ async function onayla($) {
     return;
   }
   if (taslak.yogun) izlemeyiBaslat($);
-  await sohbeteYaz($, `Ekip kuruldu — ${ad}`, `${tek(taslak.amac, 140)}\n${taslak.uyeler.map(u => `• ${u.name} (${kademe(u.model)}): ${tek(u.gorev, 90)}${u.bagimli ? ` — ${u.bagimli} bitince` : ""}`).join("\n")}${devredilenSay ? `\n${devredilenSay} ajanın başlatması izin denetimi yüzünden ana modele devredildi; birazdan başlar.` : ""}\nSonuç bitince buraya yazılır.`);
+  await sohbeteYaz($, `Ekip kuruldu — ${ad}`, `Proje: ${aktifKart ? `${aktifKart.ad} — ${aktifKart.kok}${aktifKart.tanimli ? "" : " (proje kartı yok: yalnız genel sınırlar)"}` : "belirlenemedi (ajanlar veri/servis komutu çalıştırmadan önce projeyi doğrular)"}\n${tek(taslak.amac, 140)}\n${taslak.uyeler.map(u => `• ${u.name} (${kademe(u.model)}): ${tek(u.gorev, 90)}${u.bagimli ? ` — ${u.bagimli} bitince` : ""}`).join("\n")}${devredilenSay ? `\n${devredilenSay} ajanın başlatması izin denetimi yüzünden ana modele devredildi; birazdan başlar.` : ""}\nSonuç bitince buraya yazılır.`);
   const sonnet = taslak.uyeler.filter(u => u.model === HIZLI_MODEL).length;
   $.ui.toast(`◆ ${ad}: Fable ${taslak.uyeler.length} üyeye görev atadı (${taslak.uyeler.length - sonnet} Opus, ${sonnet} Sonnet · bütçe ${taslak.butce ?? "normal"}${taslak.yogun ? " · yoğun iş: ara brif + tablolu rapor" : ""})`);
 }
@@ -1286,7 +1450,10 @@ async function sonKontrolBitti($, baslik, metin, basarili, ek = {}) {
   const k = basarili ? kararOku(metin) : { durum: "hata", neden: "danışmana ulaşılamadı" };
   await $.state.set(SON_KONTROL, { durum: k.durum, baslik, neden: k.neden });
   await $.state.set(DANISMAN, { soru: `Son kontrol — ${baslik}`, cevap: String(metin).slice(0, 9000), durum: basarili ? "bitti" : "hata", ...ek });
-  $.ui.toast(k.durum === "onay" ? `✔ Son kontrol ONAY — ${baslik}` : k.durum === "ret" ? `✖ Son kontrol RET — ${tek(k.neden, 60)}` : `⚠ Son kontrol: ${k.neden}`);
+  const bildirim = k.durum === "onay" ? `✔ Son kontrol ONAY — ${baslik}` : k.durum === "ret" ? `✖ Son kontrol RET — ${tek(k.neden, 60)}` : `⚠ Son kontrol: ${k.neden}`;
+  $.ui.toast(bildirim);
+  // Masaüstü bildirimi (2.1.295 $.ui.notify): kullanıcı başka penceredeyken iş bittiğini görsün; kanal yoksa sessizce geçer.
+  try { void Promise.resolve($.ui.notify(bildirim, { title: "Ajan ekibi" })).catch(() => {}); } catch {}
   // Sonuç ana sohbete de yazılır (yalnız yan panelde kalmasın).
   const { value: guncel = [] } = await $.state.get(KOSULAR);
   const kapsam = sonKapsam?.baslik === baslik ? sonKapsam : null;
@@ -1465,6 +1632,8 @@ async function elleSonKontrol($) {
 
 async function kosuEkle($, id, tip, aciklama, model, tur, beklenenDk, devamSayi = 0) {
   const kosu = { id, tip, aciklama: tek(aciklama, 140), gorev: String(aciklama ?? "").slice(0, 2500), model, baslangic: Date.now(), durum: "calisiyor", adim: 0, ...(tur ? { tur } : {}), ...(beklenenDk ? { beklenenDk } : {}), ...(devamSayi ? { devamSayi } : {}) };
+  if (!gorevMetni.has(id)) gorevMetni.set(id, String(aciklama ?? ""));
+  if (gorevMetni.size > 200) gorevMetni.delete(gorevMetni.keys().next().value);
   akisEkle(tip.replace(new RegExp(`^${P}:`), ""), `başladı — ${tek(aciklama, 60)}`, kademe(model));
   canliIs.set(id, kosu.baslangic); // sayaç bunu await'siz görür: sayaç iptali ile yeni iş arasında yarış kalmaz
   await kosularGuncelle($, k => (k.some(x => x.id === id) ? null : [...k, kosu].slice(-MAX_KOSU)));
@@ -1792,6 +1961,7 @@ export function register(on) {
     // Ana modelin, ekipten devralıp başlattığı ajan: koşu turuna bağlanır (tur akışı ve son rapor sürer).
     const d = devredilen.get(e.subagentType);
     if (d && r.agentId) devredilen.delete(e.subagentType);
+    if (r.agentId) gorevMetni.set(r.agentId, String(d?.gorev ?? e.prompt ?? e.description ?? "")); // sınır denetimi tam görev metnine bakar
     if (r.agentId) await kosuEkle($, r.agentId, e.subagentType || "genel", d?.gorev ?? (e.description || e.prompt), r.model ?? d?.model, d?.tur, d?.beklenenDk);
     return r;
   });
@@ -1849,6 +2019,21 @@ export function register(on) {
         sonEtkinlik.set(kosu.id, Date.now());
         sessizUyarilan.delete(kosu.id);
         const uye = kosu.tip.replace(new RegExp(`^${P}:`), ""), m = eylemMetni(e);
+        // Proje sınırı: ekip ajanının komutu/yazması çalışmadan önce denetlenir (denetim hata verirse çağrı engellenmez).
+        if (kosu.tip.startsWith(`${P}:`)) {
+          let neden = null;
+          try { neden = await sinirKontrol($, e, kosu); } catch {}
+          if (neden) {
+            akisEkle(uye, `SINIR: ${neden}`, kademe(kosu.model));
+            const anahtar = `${kosu.id}:${neden}`;
+            if (!sinirBildirilen.has(anahtar)) {
+              sinirBildirilen.add(anahtar);
+              $.ui.toast(`⛔ ${uye}: sınır dışı işlem engellendi`);
+              void sohbeteYaz($, `⛔ Sınır dışı işlem engellendi — ${uye}`, `Neden: ${neden}\nKomut: ${tek(e.command ?? e.file_path ?? "", 220)}\nProje: ${aktifKart ? `${aktifKart.ad} (${aktifKart.kok})` : "belirlenemedi"}. Hiçbir şey çalıştırılmadı.`);
+            }
+            return { deny: `[ekip sınır] ${neden}. Bu işlem çalıştırılmadı. Başka yoldan deneme; "SINIR: <ne gerekiyordu, neden>" satırıyla raporla ve bu adımı YAPILMADI say.` };
+          }
+        }
         sonEylem.set(kosu.id, m);
         const say = eylemSayac.get(kosu.id) ?? {};
         say[e.tool ?? e.name ?? "araç"] = (say[e.tool ?? e.name ?? "araç"] ?? 0) + 1;
