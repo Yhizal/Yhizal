@@ -1,5 +1,5 @@
 import { test, expect, mock } from 'claude-code/testing'
-import { ROLLER, SABLON_EKIPLER, DANISMAN_MODEL, ISCI_MODEL, spec, durumu, incelemePrompt, sure, planDogrula, atamalar, jsonAl, ilerleme, temaSec, TEMALAR, serit, piksel, SERIT_W, firmwareMi, VARSAYILAN_EKIP, turAdimi, kararOku, sonKontrolPrompt, elleKontrolEdilecek, semaVerisi, denetmenIstemi, denetmenPlanDogrula, uygulaPlan, akisEkle, ozetSatiri, eylemMetni, kaynakSec, yedekRapor, baglamTopla, turetilmisAkis, sonucMetni, sessizKosular, bekleyenSonuc, tasarimMi, maddeSatirlari, maddeleriBirlestir, maddeListesi, acikMaddeler, kesikMi, devamHedefi, otoDevamKarari, OTO_DEVAM_MAX, yedekSonRapor, sonRaporGecerli, istekMetni, gorselYollariBul, kararsizRet, araclariTamamla, engelliCikti, DANISMAN_ADAYLAR , kotaHatasi } from './ekip.mjs'
+import { ROLLER, SABLON_EKIPLER, DANISMAN_MODEL, ISCI_MODEL, spec, durumu, incelemePrompt, sure, planDogrula, atamalar, jsonAl, ilerleme, temaSec, TEMALAR, serit, piksel, SERIT_W, firmwareMi, VARSAYILAN_EKIP, turAdimi, kararOku, sonKontrolPrompt, elleKontrolEdilecek, semaVerisi, denetmenIstemi, denetmenPlanDogrula, uygulaPlan, akisEkle, ozetSatiri, eylemMetni, kaynakSec, yedekRapor, baglamTopla, turetilmisAkis, sonucMetni, sessizKosular, bekleyenSonuc, tasarimMi, maddeSatirlari, maddeleriBirlestir, maddeListesi, acikMaddeler, kesikMi, devamHedefi, otoDevamKarari, OTO_DEVAM_MAX, yedekSonRapor, sonRaporGecerli, istekMetni, gorselYollariBul, kararsizRet, araclariTamamla, engelliCikti, DANISMAN_ADAYLAR , kotaHatasi, yarimKaldi, devamGorevi, ilerlemeDurumu, kritikSoru, DEVAM_MAX } from './ekip.mjs'
 import { sadeSvg as semaSvg, ikonSec, adimCumlesi, eylemOzeti } from './sade.mjs'
 import { KARAR_ILKESI, ISCI_FORMAT, KADEME_EK, MODEL_PROFILI_VARSAYILAN, eforSec, profilDogrula } from './kurallar.mjs'
 
@@ -394,7 +394,7 @@ test('ekip şeması: kademeler (ast-üst), üye kartları, rozetler; yüzde 5 ve
   expect(v.kademeler[1].uyeler[0]).toMatchObject({ durum: 'calisiyor', sure: '2 dk', brif: 1 })
   expect(v.kademeler[1].uyeler[0].yuzde % 5).toBe(0)
   expect(v.kademeler[2].uyeler[0]).toMatchObject({ durum: 'bitti', yuzde: 100, sure: '1:29' })
-  expect(v.tur.yazi).toBe('tur 1/2 çalışıyor')                                   // tasarrufta 2 tur
+  expect(v.tur.yazi).toBe('tur 1/4 çalışıyor')                                   // tasarrufta 2 tur
   expect(v.butce.yazi).toBe('bütçe tasarruf')
   expect(v.danisman).toMatchObject({ model: 'Fable 5.1', durum: 'hazır', mesgul: false })
   const svg = semaSvg(v)
@@ -1053,7 +1053,7 @@ test('son rapor: son durum + madde özeti en üstte, sonra maddeler, senden bekl
   expect(m.split('\n')[0]).toBe('Son durum: ✖ RET — donut yok · 1/3 madde yapıldı, 1 yapılmadı, 1 kapsam dışı')
   expect(m).toMatch(/İstek maddeleri:\n✓ #1 hata — test geçti\n✕ #2 donut — GEREKEN: veri\n– #3 font — onay bekliyor/)
   expect(m).toMatch(/Senden beklenenler:\n• Donut için matplotlib mi QPainter mı\?/)
-  expect(m).toMatch(/Sonraki adım: açık 2 madde için ekip kendiliğinden devam eder \(en fazla 2 tur\); yukarıdaki dış engelleri "\/ekip devam <yanıtın>" ile bildir\./)
+  expect(m).toMatch(/Sonraki adım: açık 2 madde için ekip kendiliğinden devam eder \(en fazla 4 tur\); yukarıdaki dış engelleri "\/ekip devam <yanıtın>" ile bildir\./)
   const h = devamHedefi({ baslik: 'Faz', hedef: 'ekranı düzelt', maddeler: maddeler.slice(1), kullanicidan: ['Donut için matplotlib mi QPainter mı?'], ret: 'donut yok' }, 'QPainter kullan')
   expect(h).toMatch(/"Faz" işinin devamı \(asıl hedef: ekranı düzelt\)/)
   expect(h).toMatch(/✕ #2 donut — GEREKEN: veri/)
@@ -1288,4 +1288,34 @@ test('kota hatası (2.1.327+): danışman sıradaki modele geçmez, kotayı ikin
   expect(kotaHatasi({ isAnswered: false, reason: 'api-error', error: 'rate_limit', status: 429 })).toBe(true)
   expect(kotaHatasi({ isAnswered: false, reason: 'api-error', error: 'overloaded', status: 529 })).toBe(false)
   expect(kotaHatasi({ isAnswered: true, text: 'x' })).toBe(false)
+})
+
+test('yarıda kalan işçi: boş çıktı, hata ya da adım sınırı → sürdürülür; iptal ve danışman sayılmaz', () => {
+  const k = (o: any) => ({ tip: 'ekip:surucu', tur: 1, durum: 'bitti', cikti: 'MADDE #1 yapildi — uart_dma.c güncellendi, test geçti', adim: 5, ...o })
+  expect(yarimKaldi(k({ cikti: '' }), 30)).toBe(true)                       // ekrandaki "İşçi çıktısı boş geldi"
+  expect(yarimKaldi(k({ durum: 'hata' }), 30)).toBe(true)
+  expect(yarimKaldi(k({ adim: 29, maddeRapor: [] }), 30)).toBe(true)        // adım sınırına dayandı, rapor yok
+  expect(yarimKaldi(k({}), 30)).toBe(false)                                 // tamam
+  expect(yarimKaldi(k({ durum: 'iptal', cikti: '' }), 30)).toBe(false)      // kullanıcı durdurdu
+  expect(yarimKaldi(k({ tip: 'ekip:danisman', cikti: '' }), 30)).toBe(false)
+  const g = devamGorevi({ gorev: 'uart_dma.c yaz', cikti: 'yarım iş' } as never, 1)
+  expect(g).toContain(`DEVAM (1/${DEVAM_MAX})`); expect(g).toContain('uart_dma.c yaz'); expect(g).toContain('tekrar yapma')
+})
+
+test('tur sınırı ilerlemeye bağlı: madde kapandıkça sürer, iki tur kapanmazsa takıldı', () => {
+  const m = (acik: number) => Array.from({ length: 4 }, (_, i) => ({ no: i + 1, durum: i < 4 - acik ? 'yapildi' : 'yapilmadi' }))
+  let d = ilerlemeDurumu(m(3))
+  d = ilerlemeDurumu(m(2), d); expect(d.takildi).toBe(false)
+  d = ilerlemeDurumu(m(2), d); expect(d.takildi).toBe(false); expect(d.ilerlemesiz).toBe(1)
+  d = ilerlemeDurumu(m(2), d); expect(d.takildi).toBe(true)
+  expect(ilerlemeDurumu(m(0), d).takildi).toBe(false)                         // hepsi bittiyse takılma yok
+  expect(OTO_DEVAM_MAX).toBe(4)
+})
+
+test('kritik soru: 2-4 seçenek, önerilen başta ve işaretli; geçersizse sorulmaz', () => {
+  const ks: any = kritikSoru({ soru: 'Flash yazımı tüm sektörü silsin mi', secenekler: ['Yalnız sayfa', 'Tüm sektör', 'Yalnız sayfa'], oneri: 'Tüm sektör' })
+  expect(ks.soru.endsWith('?')).toBe(true)
+  expect(ks.secenekler).toEqual(['Tüm sektör (Önerilen)', 'Yalnız sayfa'])
+  expect(kritikSoru({ soru: 'x', secenekler: ['tek'] })).toBeNull()
+  expect(kritikSoru(null)).toBeNull()
 })

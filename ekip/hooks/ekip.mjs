@@ -31,7 +31,10 @@ export const DANISMAN_ADAYLAR = ["fable", "claude-fable-5-2", "claude-fable-5-1"
 // Danışmanın eforu: güncel Fable'ın önerilen effort'u (profilden; siteden tazelenir). Profil her okunduğunda güncellenir.
 let danismanEfor = eforSec(MODEL_PROFILI_VARSAYILAN);
 export const danismanEforu = () => danismanEfor;
-const MAX_TUR = 3; // Fable'ın kendi kendine atama turu üst sınırı (kota koruması)
+const MAX_TUR = 8; // güvenlik tavanı; asıl sınır ilerleme: iki tur üst üste madde kapanmazsa durur (ilerlemeDurumu)
+export const DEVAM_MAX = 2;        // yarıda kalan işçi en fazla bu kadar kez kaldığı yerden sürdürülür
+export const SORU_MAX = 2;         // iş başına kullanıcıya en fazla bu kadar kritik soru
+const SORU_BEKLE_MS = 10 * 60_000; // cevap gelmezse önerilen seçenekle devam
 const MAX_UYE = 5;
 // Skill ve Artifact yalnız tasarım üyeleri içindir (/design becerileri ve tasarım sayfası); salt-okur/hafif üyelere verilmez.
 const ARAC_IZINLI = ["Read", "Grep", "Glob", "Edit", "Write", "Bash", "WebFetch", "WebSearch", "Skill", "Artifact"];
@@ -417,7 +420,7 @@ const MADDE_ISARET = { yapildi: "✓", kismen: "◐", yapilmadi: "✕", kapsam_d
 /** Madde listesi düz metin (saf): "✓ #1 metin — not". */
 export const maddeListesi = ms => (ms ?? []).map(m => `${MADDE_ISARET[m.durum] ?? "…"} #${m.no} ${m.metin}${m.durum === "atandi" ? " — işçi raporlamadı" : m.not || m.gerekce ? ` — ${m.not || m.gerekce}` : ""}`).join("\n");
 export const acikMaddeler = ms => (ms ?? []).filter(m => m.durum !== "yapildi");
-export const OTO_DEVAM_MAX = 2;
+export const OTO_DEVAM_MAX = 4;
 const DIS_ENGEL = /parola|şifre|sifre|erişim yok|erisim yok|yetki|credential|fiziksel ölçüm|ölçüm cihaz|uzak depo|remote|donanım|donanim|hardware|lisans/i;
 /** Son kontrolden sonra kendiliğinden devam turu açılır mı (saf)? Dış engelli maddeler sayılmaz; kritik bütçe, plan modu ve zincir sınırında durur. */
 export function otoDevamKarari(acikIs, { sayi = 0, butce = "normal", planModu: pm = false } = {}) {
@@ -428,6 +431,42 @@ export function otoDevamKarari(acikIs, { sayi = 0, butce = "normal", planModu: p
   if (sayi >= OTO_DEVAM_MAX) return { devam: false, sayi: yapilabilir.length, neden: `Otomatik devam sınırına (${OTO_DEVAM_MAX}) ulaşıldı.` };
   return { devam: true, sayi: yapilabilir.length, neden: "" };
 }
+/** İşçi koşusu yarıda mı kaldı (saf)? Boş/çok kısa çıktı, hata ya da adım sınırına dayanmış ve madde raporu yok.
+ *  Kullanıcının durdurduğu (iptal) ve danışman/izci koşuları sayılmaz. */
+export function yarimKaldi(kosu, maxTurns) {
+  if (!kosu?.tur || kosu.durum === "iptal" || /:(danisman|model-izci)$/.test(kosu.tip ?? "")) return false;
+  const bos = String(kosu.cikti ?? "").trim().length < 40;
+  const sinirda = maxTurns && (kosu.adim ?? 0) >= maxTurns - 1 && !(kosu.maddeRapor?.length);
+  return kosu.durum === "hata" || bos || Boolean(sinirda);
+}
+/** Yarıda kalan görevi sürdürme metni (saf). */
+export function devamGorevi(kosu, sayi) {
+  return `DEVAM (${sayi}/${DEVAM_MAX}): Bu görev bir önceki çalışmada yarıda kaldı (çıktı boş, hata ya da adım sınırı). ` +
+    "Kaldığın yerden sürdür: önce dosyalardaki mevcut durumu kontrol et, yapılmış olanı tekrar yapma; kalan işi bitir ve " +
+    "sonunda her madde için MADDE satırlarıyla raporla. Adımlarını idareli kullan: önce en önemli değişikliği yap.\n\n" +
+    `Asıl görev:
+${kosu.gorev ?? kosu.aciklama ?? ""}` +
+    (String(kosu.cikti ?? "").trim() ? `
+
+Önceki kısmi çıktı:
+${tek(kosu.cikti, 1200)}` : "");
+}
+/** Tur sonunda ilerleme (saf): açık madde sayısı azaldıysa ilerleme var; iki tur üst üste yoksa takıldı. */
+export function ilerlemeDurumu(maddeler, onceki = { acik: Infinity, ilerlemesiz: 0 }) {
+  const acik = acikMaddeler(maddeler).length;
+  const ilerledi = acik < (onceki.acik ?? Infinity);
+  const ilerlemesiz = ilerledi ? 0 : (onceki.ilerlemesiz ?? 0) + 1;
+  return { acik, ilerlemesiz, takildi: acik > 0 && ilerlemesiz >= 2 };
+}
+/** Danışmanın kritik sorusu geçerli mi (saf): soru + 2-4 seçenek; önerilen başa alınır ve işaretlenir. */
+export function kritikSoru(ks) {
+  const soru = tek(ks?.soru, 200), sec = [...new Set((Array.isArray(ks?.secenekler) ? ks.secenekler : []).map(x => tek(x, 60)).filter(Boolean))];
+  if (!soru || sec.length < 2) return null;
+  const oneri = sec.includes(tek(ks?.oneri, 60)) ? tek(ks.oneri, 60) : sec[0];
+  const liste = [oneri, ...sec.filter(x => x !== oneri)].slice(0, 4);
+  return { soru: /\?$/.test(soru) ? soru : `${soru}?`, secenekler: liste.map((x, i) => (i ? x : `${x} (Önerilen)`)), oneri };
+}
+
 /** "/ekip devam [yanıt]" için yeni hedef metni (saf): açık maddeler, RET nedeni, sorular ve kullanıcının yanıtı. */
 export function devamHedefi(acik, ek = "") {
   return [
@@ -620,7 +659,8 @@ ${KURALLAR}
 ${KARAR_ILKESI}
 
 İstek maddeleri: her maddenin durumunu işçilerin "MADDE #n" satırlarına ve kanıta göre ver. Yapılmamış ya da kısmen kalan her madde için "sonraki" ile yeni görev ata (ön koşul eksikse önce ön koşulu çözen görevi; işçi "KARAR GEREKİR" dediyse kararı SEN ver ve görevi buna göre yaz). Bir maddeyi açık bırakmanın tek geçerli nedeni DIŞ engeldir (karar ilkesi 3); "kullanıcı kararı bekleniyor" geçerli neden değildir. İşçi "dokunmadım/yapmadım" dediyse ön koşula bakıp bakmadığını sorgula; bakmadıysa yeniden ata. "kullanicidan" yalnız DIŞ engeller içindir (ör. "uzak depo adresi nedir?"); tasarım/teknik seçim sorusu YAZMA. "bitti": true yalnız tüm maddeler yapıldıysa ya da kalanlar DIŞ engelliyse; tur sınırı yüzünden kalan iş varsa "bitti": false ve "sonraki" dolu olsun.
-Yalnız JSON döndür: {"degerlendirme":"markdown","bitti":true|false,"yogunluk":"basit|yogun","sonraki":[{"uye":"üye adı","model":"opus|sonnet","gorev":"somut görev","bitis_olcutu":"..."}],"maddeler":[{"no":1,"durum":"yapildi|kismen|yapilmadi","not":"kanıt ya da gerekçe"}],"kullanicidan":["yalnız DIŞ engel sorusu"]}`;
+KRİTİK SORU (çok seyrek): Kararı normalde SEN verirsin ve iş bitene kadar sürdürürsün. Yalnız geri alınamaz, donanıma/veriye zarar verebilecek ya da ciddi maliyetli bir seçimde ve makul bir varsayım yapamıyorsan "kritik_soru" doldur: kısa soru, 2-4 seçenek, önerdiğin seçenek. Aksi halde null.
+Yalnız JSON döndür: {"degerlendirme":"markdown","bitti":true|false,"kritik_soru":null|{"soru":"...","secenekler":["...","..."],"oneri":"..."},"yogunluk":"basit|yogun","sonraki":[{"uye":"üye adı","model":"opus|sonnet","gorev":"somut görev","bitis_olcutu":"..."}],"maddeler":[{"no":1,"durum":"yapildi|kismen|yapilmadi","not":"kanıt ya da gerekçe"}],"kullanicidan":["yalnız DIŞ engel sorusu"]}`;
 const BRIF_SISTEM = `Sen ekibin danışmanısın; iş sürerken ara brif kararı veriyorsun (§5). Tetikleyici gerçekten yönü etkilemiyorsa brif verme: {"brif":false}. Verirsen tek üyeye, ≤6 satırlık içerikle. ${KULLANICI}
 
 ${KURALLAR}
@@ -1074,6 +1114,30 @@ export function turAdimi(tur, kosular, kosu, ad) {
 /** Üye işini ön koşul olarak tamamlayamadı mı (saf)? */
 export const engelliCikti = kosu => kosu.durum !== "bitti" || Boolean(bayrak(kosu.cikti)) || /(^|\n)\s*ARAÇ GEREK[İI]R\s*:/i.test(String(kosu.cikti ?? ""));
 const engelNedeni = kosu => kosu.durum !== "bitti" ? kosu.durum : tek((String(kosu.cikti ?? "").match(/(ENGEL|KARAR GEREK[İI]R|ARAÇ GEREK[İI]R)\s*:\s*(.*)/i) ?? [])[0] ?? "ön koşul tutmadı", 160);
+/** Yarıda kalan işçiyi aynı turda kaldığı yerden yeniden başlatır; başlattıysa true (tur değerlendirmesi yeni koşuyu bekler). */
+async function yarimdanSurdur($, kosu, ad) {
+  const { value: tur = null } = await $.state.get(TUR);
+  if (!tur || tur.no !== kosu.tur || tur.durum !== "calisiyor") return false;
+  const ekip = await aktifEkip($);
+  const sayi = (kosu.devamSayi ?? 0) + 1;
+  if (sayi > DEVAM_MAX || !yarimKaldi(kosu, rolu(ekip, ad)?.maxTurns)) return false;
+  const r = await baslat($, ad, devamGorevi(kosu, sayi), kosu.tur, { model: kosu.model, beklenenDk: kosu.beklenenDk, yogun: tur.yogun, devamSayi: sayi });
+  if (!r?.agentId && !r?.devredildi) return false;
+  await kosularGuncelle($, k => k.map(x => (x.id === kosu.id ? { ...x, durum: "yarim" } : x)));
+  akisEkle("danisman", `${ad} yarıda kaldı — kaldığı yerden sürdürülüyor (${sayi}/${DEVAM_MAX})`, "danışman");
+  return true;
+}
+
+/** Danışmanın kritik sorusunu kullanıcıya seçenekli sorar; 10 dk yanıt yoksa ya da kapatılırsa önerilen seçenek. */
+async function kullaniciyaSor($, ks) {
+  const zaman = new Promise(ok => setTimeout(() => ok(null), SORU_BEKLE_MS));
+  let cevap = null;
+  try { cevap = await Promise.race([$.ui.ask(ks.soru, { options: ks.secenekler, header: "Ekip" }), zaman]); } catch {}
+  const secilen = cevap ? String(cevap).replace(/ \(Önerilen\)$/, "") : ks.oneri;
+  akisEkle("danisman", `kullanıcı kararı: ${tek(ks.soru, 50)} → ${tek(secilen, 40)}${cevap ? "" : " (yanıt yok: öneri)"}`, "danışman");
+  return { soru: ks.soru, cevap: secilen, varsayilan: !cevap };
+}
+
 async function turIlerle($, kosu, ad) {
   const { value: tur = null } = await $.state.get(TUR);
   const { value: k = [] } = await $.state.get(KOSULAR);
@@ -1132,7 +1196,7 @@ async function turBitti($, no) {
   await $.state.set(DANISMAN, { soru: `Tur ${no} değerlendirmesi`, durum: "bekliyor" });
   cark($);
   const { value: br = [] } = await $.state.get(BRIFLER);
-  const buTur = k.filter(x => x.tur === no);
+  const buTur = k.filter(x => x.tur === no && x.durum !== "yarim"); // sürdürülen yarım koşunun yerini devamı alır
   const ciktilar = buTur
     .map(x => `### ${x.tip.slice(P.length + 1)} (${kademe(x.model)}, ${x.durum}, ${x.adim ?? 0} adım, ${sure((x.bitis ?? Date.now()) - x.baslangic)}) — ${x.aciklama}\n${tek(x.cikti, 1800)}`).join("\n\n");
   const b = await butceAl($); // tur arasında kota değişmiş olabilir: sonraki turun gücü buna göre
@@ -1151,8 +1215,24 @@ async function turBitti($, no) {
   const kullanicidan = [...new Set([...(tur.kullanicidan ?? []), ...(Array.isArray(j?.kullanicidan) ? j.kullanicidan.map(x => tek(x, 200)).filter(Boolean) : [])])].slice(-6);
   const yogunSonra = yogun || j?.yogunluk === "yogun"; // yükseltilebilir, düşürülemez (§3)
   const { value: simdi = null } = await $.state.get(TUR);
-  const sonraki = butceUygula(atamalar(j, ekip).map(a => ({ ...a, model: a.model ?? rolu(ekip, a.uye)?.model })), b.ayar);
-  const son = simdi?.durum === "durduruldu" || j?.bitti || !sonraki.length || no >= maxTur;
+  let sonraki = butceUygula(atamalar(j, ekip).map(a => ({ ...a, model: a.model ?? rolu(ekip, a.uye)?.model })), b.ayar);
+  const ilerleme = ilerlemeDurumu(maddeler, tur.ilerleme);
+  let kararlar = tur.kararlar ?? [];
+  // Kritik soru (seyrek): yalnız danışman isterse ya da ekip iki turdur ilerleyemiyorsa; iş başına en fazla SORU_MAX.
+  const ks = kritikSoru(j?.kritik_soru) ?? (ilerleme.takildi && sonraki.length ? kritikSoru({
+    soru: `${ekip.ad}: ${ilerleme.acik} madde iki turdur kapanmadı. Nasıl devam edelim`,
+    secenekler: ["Ekip kendi karar verip sürdürsün", "Durdur, raporu ver"], oneri: "Ekip kendi karar verip sürdürsün" }) : null);
+  let kullaniciDurdur = false;
+  if (ks && kararlar.length < SORU_MAX && simdi?.durum !== "durduruldu") {
+    const k2 = await kullaniciyaSor($, ks);
+    kararlar = [...kararlar, k2];
+    if (/^Durdur/.test(k2.cevap)) kullaniciDurdur = true;
+    const ek = `\n\nKullanıcı kararı (bağlayıcı): ${k2.soru} → ${k2.cevap}`;
+    sonraki = sonraki.map(a => ({ ...a, gorev: a.gorev + ek }));
+  }
+  // İlerleme yoksa ve kullanıcı sorulamadıysa (sınır doldu) boşuna kota yakılmaz.
+  const takildiDur = ilerleme.takildi && !ks && kararlar.length >= SORU_MAX;
+  const son = simdi?.durum === "durduruldu" || kullaniciDurdur || takildiDur || j?.bitti || !sonraki.length || no >= maxTur;
   // Yoğun işte rapor: üye tablosu telemetriden, gerisi danışmandan (§4).
   const metin = r.isAnswered ? String(j?.degerlendirme ?? r.text) : `Değerlendirme alınamadı: ${r.reason}`;
   await $.state.set(DANISMAN, {
@@ -1163,10 +1243,10 @@ async function turBitti($, no) {
     if (simdi?.durum !== "durduruldu") await $.state.set(TUR, { no, durum: "bitti", yogun: yogunSonra, butce: b.seviye, maddeler, kullanicidan });
     $.ui.toast(j?.bitti ? `🏁 ${ekip.ad}: Fable hedefi tamamlandı saydı — son kontrol başlıyor` : `◆ ${ekip.ad}: tur ${no} bitti, yeni atama yok — son kontrol başlıyor`);
     // Son kontrol her zaman danışmanda (§7): tüm turların çıktıları ve rapor üzerinden.
-    await sonKontrol($, { baslik: ekip.ad, rapor: metin, kosular: k.filter(x => x.tur && x.tip !== `${P}:danisman`), yogun: yogunSonra, butce: b, maddeler, kullanicidan, hedef: ekip.hedef ?? ekip.amac });
+    await sonKontrol($, { baslik: ekip.ad, rapor: metin, kosular: k.filter(x => x.tur && x.tip !== `${P}:danisman` && x.durum !== "yarim"), yogun: yogunSonra, butce: b, maddeler, kullanicidan, hedef: ekip.hedef ?? ekip.amac });
     return;
   }
-  await $.state.set(TUR, { no: no + 1, durum: "calisiyor", yogun: yogunSonra, bekleyen: [], butce: b.seviye, maddeler, kullanicidan });
+  await $.state.set(TUR, { no: no + 1, durum: "calisiyor", yogun: yogunSonra, bekleyen: [], butce: b.seviye, maddeler, kullanicidan, ilerleme, kararlar });
   await $.state.set(BRIFLER, []);
   for (const a of sonraki) await baslat($, a.uye, a.gorev, no + 1, { model: a.model, yogun: yogunSonra });
   if (yogunSonra) izlemeyiBaslat($);
@@ -1228,7 +1308,12 @@ async function sonKontrolBitti($, baslik, metin, basarili, ek = {}) {
   // Otomatik devam: açık madde kaldıysa (dış engelliler hariç) kullanıcıyı beklemeden yeni tur; zincir başına en fazla OTO_DEVAM_MAX.
   const { value: bd = null } = await $.state.get(BUTCE);
   const n = Number((await $.store.get(`otoDevam:${projeKlasoru}`)) ?? 0);
-  const karar = otoDevamKarari(acikIs, { sayi: n, butce: bd?.seviye, planModu });
+  const oncekiAcik = await $.store.get(`otoDevamAcik:${projeKlasoru}`);
+  let karar = otoDevamKarari(acikIs, { sayi: n, butce: bd?.seviye, planModu });
+  // Önceki otomatik devamdan beri açık madde azalmadıysa aynı yere tekrar dönülmez.
+  if (karar.devam && n > 0 && typeof oncekiAcik === "number" && acikIs.maddeler.length >= oncekiAcik)
+    karar = { devam: false, sayi: karar.sayi, neden: `Son otomatik devamda açık madde azalmadı (${acikIs.maddeler.length}); aynı yere dönülmüyor.` };
+  await $.store.set(`otoDevamAcik:${projeKlasoru}`, karar.devam ? acikIs.maddeler.length : null);
   if (karar.devam) {
     await $.store.set(`otoDevam:${projeKlasoru}`, n + 1);
     await $.store.set(`acikIs:${projeKlasoru}`, null);
@@ -1378,8 +1463,8 @@ async function elleSonKontrol($) {
   await sonKontrol($, { baslik: `${ekip.ad} (${kosular.length} iş)`, kosular, yogun: kosular.length >= ESIK.YOGUN_ISCI });
 }
 
-async function kosuEkle($, id, tip, aciklama, model, tur, beklenenDk) {
-  const kosu = { id, tip, aciklama: tek(aciklama, 140), model, baslangic: Date.now(), durum: "calisiyor", adim: 0, ...(tur ? { tur } : {}), ...(beklenenDk ? { beklenenDk } : {}) };
+async function kosuEkle($, id, tip, aciklama, model, tur, beklenenDk, devamSayi = 0) {
+  const kosu = { id, tip, aciklama: tek(aciklama, 140), gorev: String(aciklama ?? "").slice(0, 2500), model, baslangic: Date.now(), durum: "calisiyor", adim: 0, ...(tur ? { tur } : {}), ...(beklenenDk ? { beklenenDk } : {}), ...(devamSayi ? { devamSayi } : {}) };
   akisEkle(tip.replace(new RegExp(`^${P}:`), ""), `başladı — ${tek(aciklama, 60)}`, kademe(model));
   canliIs.set(id, kosu.baslangic); // sayaç bunu await'siz görür: sayaç iptali ile yeni iş arasında yarış kalmaz
   await kosularGuncelle($, k => (k.some(x => x.id === id) ? null : [...k, kosu].slice(-MAX_KOSU)));
@@ -1404,7 +1489,7 @@ export async function baslat($, uye, gorev, tur, o = {}) {
     if (r.deny && kararsizRet(r.deny)) { devret($, { tip: istek.subagentType, prompt, description: istek.description, model, tur, beklenenDk: o.beklenenDk, gorev }); return { devredildi: true }; }
   }
   if (r.deny) $.ui.toast(`ekip: ${uye} başlatılamadı — ${r.deny}`);
-  else if (r.agentId) await kosuEkle($, r.agentId, `${P}:${uye}`, gorev, r.model ?? o.model, tur, o.beklenenDk);
+  else if (r.agentId) await kosuEkle($, r.agentId, `${P}:${uye}`, gorev, r.model ?? o.model, tur, o.beklenenDk, o.devamSayi);
   return r;
 }
 /** İzin sınıflandırıcısı karar vermediyse (ret değil, "karar yok") (saf). */
@@ -1540,7 +1625,7 @@ export function semaVerisi(ekip, kosular, o = {}) {
   const SIRA = { calisiyor: 0, hata: 1, iptal: 1, bitti: 2, bekliyor: 3 };
   for (const kd of kademeler) kd.uyeler.sort((a, b) => (SIRA[a.durum] ?? 3) - (SIRA[b.durum] ?? 3)); // çalışan → hata → biten → bekleyen
   // Ekip dışı ajanlar: çalışanlar ve son 30 dakikada bitenler (iş bitince yerinde durur, listeden kaybolmaz)
-  const digerHam = kosular.filter(x => x.tip !== `${P}:model-izci` && !(x.tip.startsWith(`${P}:`) && ekip.uyeler.includes(x.tip.slice(P.length + 1)))
+  const digerHam = kosular.filter(x => x.tip !== `${P}:model-izci` && x.durum !== "yarim" && !(x.tip.startsWith(`${P}:`) && ekip.uyeler.includes(x.tip.slice(P.length + 1)))
     && (x.durum === "calisiyor" ? now - x.baslangic < TAKILI_MS : now - (x.bitis ?? now) < 30 * 60_000));
   const sayim = { calisiyor: 0, bitti: 0, hata: 0, bekliyor: 0 };
   for (const x of digerHam) sayim[x.durum === "iptal" ? "hata" : x.durum] += 1;
@@ -1748,6 +1833,7 @@ export function register(on) {
     if (sk?.id === e.agentId) { await sonKontrolBitti($, sk.baslik, kosu.cikti, durum === "bitti"); return r; }
     const { value: izci = null } = await $.state.get(IZCI);
     if (izci === e.agentId) { await izciBitti($, kosu.cikti, durum === "bitti"); return r; }
+    if (kosu.tur && await yarimdanSurdur($, kosu, ad)) return r;
     if (kosu.tur) void turIlerle($, kosu, ad).catch(err => $.ui.toast(`ekip: tur akışı hatası — ${String(err).slice(0, 80)}`));
     else void elleSonKontrol($).catch(err => $.ui.toast(`ekip: son kontrol hatası — ${String(err).slice(0, 80)}`));
     return r;

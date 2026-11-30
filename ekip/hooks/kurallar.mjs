@@ -235,9 +235,9 @@ export function brifDogrula(j, kosanUyeler) {
 // ── Kota bütçesi (§7): 5 saatlik ve haftalık pencereden seviye; seviyeye göre ekip ayarı ──
 const PENCERE = { five_hour: 5 * 3_600_000, seven_day: 7 * 86_400_000 };
 export const BUTCE_AYAR = {
-  bol: { maxUye: 5, maxTur: 3, opusMax: 5, brifMaxTur: 6, sonKontrol: "tam" },
-  normal: { maxUye: 5, maxTur: 3, opusMax: 5, brifMaxTur: 6, sonKontrol: "tam" },
-  tasarruf: { maxUye: 3, maxTur: 2, opusMax: 1, brifMaxTur: 3, sonKontrol: "tam" },
+  bol: { maxUye: 5, maxTur: 6, opusMax: 5, brifMaxTur: 6, sonKontrol: "tam" },
+  normal: { maxUye: 5, maxTur: 6, opusMax: 5, brifMaxTur: 6, sonKontrol: "tam" },
+  tasarruf: { maxUye: 3, maxTur: 4, opusMax: 1, brifMaxTur: 3, sonKontrol: "tam" },
   kritik: { maxUye: 2, maxTur: 1, opusMax: 0, brifMaxTur: 0, sonKontrol: "hafif" },
 };
 const sureYaz = ms => { const m = Math.max(0, Math.round(ms / 60_000)); return m >= 1440 ? `${Math.floor(m / 1440)}g ${Math.floor((m % 1440) / 60)}sa` : m >= 60 ? `${Math.floor(m / 60)}sa ${m % 60}dk` : `${m}dk`; };
