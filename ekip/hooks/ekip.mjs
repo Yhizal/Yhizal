@@ -1370,7 +1370,10 @@ async function sonKontrolBitti($, baslik, metin, basarili, ek = {}) {
   const k = basarili ? kararOku(metin) : { durum: "hata", neden: "danışmana ulaşılamadı" };
   await $.state.set(SON_KONTROL, { durum: k.durum, baslik, neden: k.neden });
   await $.state.set(DANISMAN, { soru: `Son kontrol — ${baslik}`, cevap: String(metin).slice(0, 9000), durum: basarili ? "bitti" : "hata", ...ek });
-  $.ui.toast(k.durum === "onay" ? `✔ Son kontrol ONAY — ${baslik}` : k.durum === "ret" ? `✖ Son kontrol RET — ${tek(k.neden, 60)}` : `⚠ Son kontrol: ${k.neden}`);
+  const bildirim = k.durum === "onay" ? `✔ Son kontrol ONAY — ${baslik}` : k.durum === "ret" ? `✖ Son kontrol RET — ${tek(k.neden, 60)}` : `⚠ Son kontrol: ${k.neden}`;
+  $.ui.toast(bildirim);
+  // Masaüstü bildirimi (2.1.295 $.ui.notify): kullanıcı başka penceredeyken iş bittiğini görsün; kanal yoksa sessizce geçer.
+  try { void Promise.resolve($.ui.notify(bildirim, { title: "Ajan ekibi" })).catch(() => {}); } catch {}
   // Sonuç ana sohbete de yazılır (yalnız yan panelde kalmasın).
   const { value: guncel = [] } = await $.state.get(KOSULAR);
   const kapsam = sonKapsam?.baslik === baslik ? sonKapsam : null;
