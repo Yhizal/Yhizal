@@ -1,5 +1,5 @@
 import { test, expect, mock } from 'claude-code/testing'
-import { ROLLER, SABLON_EKIPLER, DANISMAN_MODEL, ISCI_MODEL, spec, durumu, incelemePrompt, sure, planDogrula, atamalar, jsonAl, ilerleme, temaSec, TEMALAR, serit, piksel, SERIT_W, firmwareMi, VARSAYILAN_EKIP, turAdimi, kararOku, sonKontrolPrompt, elleKontrolEdilecek, semaVerisi, denetmenIstemi, denetmenPlanDogrula, uygulaPlan, akisEkle, ozetSatiri, eylemMetni, kaynakSec, yedekRapor, baglamTopla, turetilmisAkis, sonucMetni, sessizKosular, bekleyenSonuc, tasarimMi, maddeSatirlari, maddeleriBirlestir, maddeListesi, acikMaddeler, kesikMi, devamHedefi, otoDevamKarari, OTO_DEVAM_MAX, yedekSonRapor, sonRaporGecerli, istekMetni, gorselYollariBul, kararsizRet, araclariTamamla, engelliCikti, DANISMAN_ADAYLAR, kotaHatasi, yarimKaldi, devamGorevi, ilerlemeDurumu, kritikSoru, DEVAM_MAX, tasarimAraclari } from './ekip.mjs'
+import { ROLLER, SABLON_EKIPLER, DANISMAN_MODEL, ISCI_MODEL, spec, durumu, incelemePrompt, sure, planDogrula, atamalar, jsonAl, ilerleme, temaSec, TEMALAR, serit, piksel, SERIT_W, firmwareMi, VARSAYILAN_EKIP, turAdimi, kararOku, sonKontrolPrompt, elleKontrolEdilecek, semaVerisi, denetmenIstemi, denetmenPlanDogrula, uygulaPlan, akisEkle, ozetSatiri, eylemMetni, kaynakSec, yedekRapor, baglamTopla, turetilmisAkis, sonucMetni, sessizKosular, bekleyenSonuc, tasarimMi, maddeSatirlari, maddeleriBirlestir, maddeListesi, acikMaddeler, kesikMi, devamHedefi, otoDevamKarari, retMaddesi, OTO_DEVAM_MAX, yedekSonRapor, sonRaporGecerli, istekMetni, gorselYollariBul, kararsizRet, araclariTamamla, engelliCikti, DANISMAN_ADAYLAR, kotaHatasi, yarimKaldi, devamGorevi, ilerlemeDurumu, kritikSoru, DEVAM_MAX, tasarimAraclari } from './ekip.mjs'
 import { sadeSvg as semaSvg, ikonSec, adimCumlesi, eylemOzeti } from './sade.mjs'
 import { KARAR_ILKESI, ISCI_FORMAT, KADEME_EK, MODEL_PROFILI_VARSAYILAN, eforSec, profilDogrula } from './kurallar.mjs'
 
@@ -329,6 +329,29 @@ test('son kontrol: karar satırı okunur, istem doğrulama ister; elle işler he
   expect(kararOku('| x |\nKARAR: ONAY')).toEqual({ durum: 'onay', neden: '' })
   expect(kararOku('KARAR: RET — test yok')).toEqual({ durum: 'ret', neden: 'test yok' })
   expect(kararOku('belirsiz').durum).toBe('hata')
+  // RET nedeni cümle ortasında kesilmez (eski sınır 160 karakterdi; kullanıcı ne beklendiğini okuyamıyordu)
+  const uzun = 'İncelemenin bulduğu bellek sızıntısı (ReportPreview.jsx:92) ve sınırsız 503 yeniden denemesi (:84) düzeltilmeden ve birleştirme raporu var olan doğrulama ve inceleme dosyalarıyla yeniden yazılmadan iş bitmiş sayılamaz.'
+  expect(uzun.length).toBeGreaterThan(160)
+  expect(kararOku(`KARAR: RET — ${uzun}`).neden).toBe(uzun)
+})
+
+test('RET verildi ama bütün maddeler "yapıldı": RET nedeni açık madde olur, ekip sessizce durmaz', () => {
+  const hepsi = [{ no: 1, metin: 'rapor yaz', durum: 'yapildi' }, { no: 2, metin: 'incele', durum: 'yapildi' }]
+  const ret = { durum: 'ret', neden: 'sızıntı düzeltilmedi' }
+  const ms = retMaddesi(hepsi, ret)
+  expect(ms).toHaveLength(3)
+  expect(ms[2]).toEqual({ no: 3, metin: 'Son kontrolün RET nedenini gider', durum: 'yapilmadi', not: 'sızıntı düzeltilmedi' })
+  expect(otoDevamKarari({ maddeler: acikMaddeler(ms) }, {}).devam).toBe(true)
+  expect(devamHedefi({ baslik: 'İş', maddeler: acikMaddeler(ms), ret: ret.neden })).toMatch(/#3 Son kontrolün RET nedenini gider — sızıntı düzeltilmedi/)
+  // zaten açık madde varsa ya da karar ONAY ise liste değişmez
+  const acik = [{ no: 1, metin: 'x', durum: 'kismen' }]
+  expect(retMaddesi(acik, ret)).toBe(acik)
+  expect(retMaddesi(hepsi, { durum: 'onay', neden: '' })).toBe(hepsi)
+  expect(retMaddesi(undefined, ret)).toHaveLength(1)
+  // RET nedeni dış engelse (parola gibi) kendiliğinden devam edilmez; neden kullanıcıya söylenir
+  const dis = otoDevamKarari({ maddeler: acikMaddeler(retMaddesi(hepsi, { durum: 'ret', neden: 'sunucu parolası yok' })) }, {})
+  expect(dis.devam).toBe(false)
+  expect(dis.neden).toMatch(/dış engelli/)
   const p = sonKontrolPrompt({ baslik: 'ADC', rapor: 'Sonuç: bitti', kosular: [{ tip: 'ekip:cekirdek', model: 'opus', durum: 'bitti', aciklama: 'adc', cikti: 'ÖZET: tamam' }], yogun: true } as never)
   expect(p).toMatch(/SON KONTROL — ADC/)
   expect(p).toMatch(/\| Kontrol \| Sonuç \| Kanıt/)

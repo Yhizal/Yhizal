@@ -547,6 +547,14 @@ const MADDE_ISARET = { yapildi: "✓", kismen: "◐", yapilmadi: "✕", kapsam_d
 /** Madde listesi düz metin (saf): "✓ #1 metin — not". */
 export const maddeListesi = ms => (ms ?? []).map(m => `${MADDE_ISARET[m.durum] ?? "…"} #${m.no} ${m.metin}${m.durum === "atandi" ? " — işçi raporlamadı" : m.not || m.gerekce ? ` — ${m.not || m.gerekce}` : ""}`).join("\n");
 export const acikMaddeler = ms => (ms ?? []).filter(m => m.durum !== "yapildi");
+/** Son kontrol RET verdiyse ve açık madde yoksa RET nedeni açık madde sayılır (saf): yoksa ekip "her madde yapıldı"
+ *  deyip sessizce durur, kullanıcı ne beklendiğini bilemez. Neden `not`a da yazılır ki dış engel süzgeci görsün. */
+export function retMaddesi(maddeler, karar) {
+  const ms = maddeler ?? [];
+  if (karar?.durum !== "ret" || acikMaddeler(ms).length) return ms;
+  const no = ms.reduce((a, m) => Math.max(a, Number(m.no) || 0), 0) + 1;
+  return [...ms, { no, metin: "Son kontrolün RET nedenini gider", durum: "yapilmadi", not: tek(karar.neden || "neden yazılmamış", 600) }];
+}
 export const OTO_DEVAM_MAX = 4;
 const DIS_ENGEL = /parola|şifre|sifre|erişim yok|erisim yok|yetki|credential|fiziksel ölçüm|ölçüm cihaz|uzak depo|remote|donanım|donanim|hardware|lisans/i;
 /** Son kontrolden sonra kendiliğinden devam turu açılır mı (saf)? Dış engelli maddeler sayılmaz; kritik bütçe, plan modu ve zincir sınırında durur. */
@@ -1418,7 +1426,7 @@ async function turBitti($, no) {
 }
 
 // ── Son kontrol (§7): iş bitince danışman doğrular; tam = Fable ajanı dosyaları okur, hafif = yalnız çıktılar ──
-export const kararOku = t => { const m = String(t ?? "").match(/KARAR:\s*(ONAY|RET)\b\s*[—–-]?\s*(.*)/i); return m ? { durum: m[1].toLowerCase() === "onay" ? "onay" : "ret", neden: m[2].trim().slice(0, 160) } : { durum: "hata", neden: "karar satırı yok" }; };
+export const kararOku = t => { const m = String(t ?? "").match(/KARAR:\s*(ONAY|RET)\b\s*[—–-]?\s*(.*)/i); return m ? { durum: m[1].toLowerCase() === "onay" ? "onay" : "ret", neden: m[2].trim().slice(0, 600) } : { durum: "hata", neden: "karar satırı yok" }; };
 export function sonKontrolPrompt({ baslik, rapor, kosular, yogun, maddeler }) {
   const ciktilar = kosular.slice(-8).map(x => `### ${x.tip.slice(P.length + 1)} (${kademe(x.model)}, ${x.durum}) — ${x.aciklama}\n${tek(x.cikti, 1500)}`).join("\n\n");
   return `SON KONTROL — ${baslik}. Ekibin işi bitti; son kontrol sende (kurallar §7).\n` +
@@ -1464,7 +1472,7 @@ async function sonKontrolBitti($, baslik, metin, basarili, ek = {}) {
   const govde = (sonucMetni({ rapor: kapsam?.rapor, kosular: isler, karar: k, maddeler, kullanicidan }) || tek(metin, 600)) + (k.durum === "onay" ? "" : `\n\nKontrol notu:\n${String(metin).trim().slice(0, 600)}`);
   await $.store.set("sonBildirim", Date.now());
   // "/ekip devam" için: açık maddeler ve kullanıcıdan beklenenler saklanır.
-  const acikIs = { baslik, hedef: sonKapsam?.hedef ?? "", maddeler: acikMaddeler(maddeler), kullanicidan, ret: k.durum === "ret" ? k.neden : "", zaman: Date.now(), proje: projeKlasoru };
+  const acikIs = { baslik, hedef: sonKapsam?.hedef ?? "", maddeler: acikMaddeler(retMaddesi(maddeler, k)), kullanicidan, ret: k.durum === "ret" ? k.neden : "", zaman: Date.now(), proje: projeKlasoru };
   await $.store.set(`acikIs:${projeKlasoru}`, acikIs);
   await $.store.set("acikIsSon", { proje: projeKlasoru, baslik, acik: acikIs.maddeler.length });
   // Tablolu son rapor (danışman sorumlu): panelde, dosyada ve ana sohbette markdown olarak.
@@ -1487,7 +1495,7 @@ async function sonKontrolBitti($, baslik, metin, basarili, ek = {}) {
     const hedef = devamHedefi(acikIs, "");
     kuyrugaEkle(hedef, () => kurVeBekle($, hedef), () => denetle($, true), m => sekansRaporu($, m));
     await sohbeteYaz($, `↻ Otomatik devam (${n + 1}/${OTO_DEVAM_MAX}) — ${baslik}`, `Açık ${karar.sayi} madde için yeni tur başlatıldı; kararlar ekipte. Sonuç burada yazılır.`);
-  } else if (karar.neden) await sohbeteYaz($, `Otomatik devam yapılmadı — ${baslik}`, `${karar.neden}${acikIs.maddeler.length ? `\nElle sürdürmek için: /ekip devam [ek talimat]` : ""}`);
+  } else if (karar.neden) await sohbeteYaz($, `Otomatik devam yapılmadı — ${baslik}`, `${karar.neden}${acikIs.maddeler.length ? `\n${k.durum === "ret" ? "Son kontrol işi reddetti ve ekip kendiliğinden sürdüremedi. Senden beklenen tek şey: " : ""}Elle sürdürmek için: /ekip devam [ek talimat]` : ""}`);
 }
 
 // ── Denetmen: tek komut ya da tek koda değil bütüne bakar. Tamamlanan işleri, bekleyen istekleri,
