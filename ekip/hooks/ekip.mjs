@@ -274,7 +274,7 @@ export function rolu(ekip, name) {
   return ekip?.ozel?.[name] ?? ROLLER[name];
 }
 export function spec(name, ekip) {
-  const { rol, gorev, ...r } = rolu(ekip, name);
+  const { rol, gorev, arayuz, inen, ...r } = rolu(ekip, name); // rol/gorev/arayuz/inen ekibin iç işaretleri: ajan tanımına girmez
   return { name, ...r, ...(rol === "danisman" ? (yedekteMi() ? { ...YEDEK_DANISMAN } : { effort: danismanEfor }) : {}) };
 }
 
@@ -470,6 +470,45 @@ export function tasarimAraclari(liste) {
 // takes file @-mentions but no other … slash commands …, so nothing was sent"). Tasarım işi bu yüzden istekten anlaşılır:
 // sayfa/iç düzen, okunaklılık, kullanışlılık, yerleşim, görünüm… ("düzenle" fiili değil, "düzen(i)" adı).
 export const tasarimMi = t => /tasar[ıi]m|design|şema|sema\b|mockup|wireframe|prototip|\bsvg\b|\bUI\b|\bUX\b|ekran yerleş|görsel|arayüz|simge|ikon|erişilebilir|\blayout\b|sayfa düzen|iç düzen|düzen(i|ini|ine|i̇)?\b(?!le)|okunakl|kullanışl|yerleşim|görünüm|renk|yazı tipi|font\b/i.test(String(t ?? ""));
+/** frontend-design eklentisinin becerisi. Kuruluysa arayüz/tasarım üyelerinin bağlamına ilk turdan ÖNCE yüklenir
+ *  (ajan tanımının "skills" alanı): üye beceriyi çağırmayı unutamaz, Skill aracına ve beceri listesinin token yüküne gerek kalmaz. */
+export const ARAYUZ_BECERISI = "frontend-design:frontend-design";
+export const ARAYUZ_NOTU = `ARAYÜZ BECERİSİ: bağlamına "frontend-design" yönergesi önceden yüklendi (bağlamında göremiyorsan ve Skill aracın varsa "frontend-design:frontend-design" becerisini bir kez çağır; o da yoksa bu notu yok say). Arayüz ya da görsel tasarım üretirken ona uy: bilinçli ve özgün tasarım kararı, tipografi, bilginin düzeni, ölçülü hareket, arayüz metni; hazır şablon görünümünden kaçın.
+Yönergede "müşteriye danış / onay al" geçen yerde kimseye soru sorma: en makul kararı kendin ver, raporunda "tasarım kararı: …" diye tek satırla belirt.
+Öncelik sırası: (1) kullanıcının istekte belirttiği yöntem, tema ve kısıtlar; (2) projenin mevcut arayüz dili ve renkleri; (3) yönergenin estetik önerileri.
+İzleme/ölçüm ekranında okunaklılık ve alarm–uyarı–normal renk anlamlarının tutarlılığı süsten önce gelir. Görevinde arayüz işi yoksa bu yönergeyi yok say.`;
+/** Oturumun komut listesinden ($.command.list) önceden yüklenecek arayüz becerileri (saf). Eklenti kurulu değilse boş liste. */
+export function arayuzBecerileri(komutlar) {
+  for (const k of Array.isArray(komutlar) ? komutlar : []) {
+    const ad = String(k?.name ?? "").replace(/^\//, "").toLowerCase();
+    const eklenti = String(k?.plugin ?? "").split("@")[0].toLowerCase();
+    if (ad === ARAYUZ_BECERISI || (ad === "frontend-design" && eklenti === "frontend-design")) return [ARAYUZ_BECERISI];
+  }
+  return [];
+}
+// Ekran arayüzünün açık işaretleri. "tasarım", "ekran", "pano/panel", "pencere", "form" tek başına işaret DEĞİL: donanım
+// dünyasında devre/PCB/filtre tasarımı, kablo ekranı (metalik ekran), elektrik panosu, pencere fonksiyonu, dalga formu demek.
+const ARAYUZ_GUCLU = /dashboard|widget|front-?end|\b(UI|UX|GUI)\b|\bhtml\b|\bcss\b|mockup|wireframe|kullanıcı aray[üu]z|görsel tasar|tasar[ıi]m sistem|design system|\bweb (sayfa|site|aray|uygulama)|(ekran|sayfa)\S* (yerleş|düzen)|sayfa\S* tasar|tipografi|\bQt\b|PyQt|PySide|QPainter|\bQML\b|tkinter/i;
+// "arayüz"ün donanım anlamı: haberleşme arayüzü (SPI/UART/RS-485…), arayüz kartı/devresi/sürücüsü.
+// (Sözcük başı için \b yerine harf-öncesi denetimi: \b yalnız ASCII harfi tanır, "İletişim" gibi sözcüklerin başını görmez.)
+const DONANIM_ARAYUZU = /(?<![\p{L}\p{N}_])(spi|i2c|i2s|uart|usart|can|lin|rs-?\d{3}|modbus|profibus|ethernet|usb|jtag|swd|gpio|adc|dac|pwm|seri|haberleşme|[iİ]letişim|donanım|sensör|analog|sayısal|dijital|fiber|optik)[\s\-_]+(\S+\s+)?aray[üu]z\S*|aray[üu]z\S*(?=\s+(kart|devre|sürücü|protokol|pin|entegre|konnektör))/giu;
+/** Metin ekran arayüzü / görsel tasarım işi mi (saf)? tasarimMi'den DAR tutulur: frontend-design yönergesi yalnız gerçekten
+ *  arayüz üreten üyeye yüklensin; "SPI arayüzü", "arayüz kartı", "devre tasarımı", "kablo ekranı" arayüz işi sayılmaz. */
+export function arayuzIsiMi(t) {
+  const m = String(t ?? "");
+  return ARAYUZ_GUCLU.test(m) || /aray[üu]z/i.test(m.replace(DONANIM_ARAYUZU, " "));
+}
+/** Üye arayüz üyesi mi (saf)? Hazır roller adıyla; Fable'ın kurduğu üye plan anındaki işaretiyle (arayuz) ya da açıklamasıyla. */
+export function arayuzUyesiMi(ad, tanim) {
+  if (!tanim || tanim.rol === "danisman") return false;
+  return ad === "arayuz-gelistirici" || ad === "tasarimci" || tanim.arayuz === true || arayuzIsiMi(`${ad} ${tanim.description ?? ""}`);
+}
+/** Ajan tanımına arayüz becerisini ekler (saf; girdiyi değiştirmez). Beceri yoksa tanım aynen döner. */
+export function becerili(tanim, beceriler) {
+  const b = (Array.isArray(beceriler) ? beceriler : []).filter(Boolean);
+  if (!b.length) return tanim;
+  return { ...tanim, skills: [...new Set([...(tanim.skills ?? []), ...b])], prompt: `${tanim.prompt ?? ""}\n\n${ARAYUZ_NOTU}` };
+}
 export function planDogrula(j) {
   if (!j || !Array.isArray(j.uyeler)) return null;
   const goruldu = new Set(["danisman"]);
@@ -494,6 +533,7 @@ export function planDogrula(j) {
       prompt: `${tek(u.talimat || u.aciklama || "", 1500)}\n\nMevcut dosyada yalnız değişen bloğu düzenle.\n${KADEME_EK[model]}\n${ISCI_FORMAT}\n\n${SINIR_KURALLARI}`,
       tools: tools.length ? tools : ["Read", "Grep", "Glob"],
       ...(tools.some(t => t === "Edit" || t === "Write") ? { permissionMode: "acceptEdits" } : {}),
+      ...(arayuzIsiMi(`${name} ${u.aciklama ?? ""} ${u.talimat ?? ""} ${u.gorev}`) ? { arayuz: true } : {}), // frontend-design yüklenecek üye (yukle)
       gorev: tek(u.gorev, 1500) + (u.bitis_olcutu ? `\nBitiş ölçütü: ${tek(u.bitis_olcutu, 300)}` : "")
         + (u.on_kosul ? `\nÖn koşul (önce bunu kontrol et): ${tek(u.on_kosul, 300)}` : "")
         + (uMadde.length ? `\nİSTEK MADDELERİ (her birini sonda MADDE #n satırıyla raporla):\n${uMadde.map(n => `#${n} ${maddeMetni(n)}`).join("\n")}` : ""),
@@ -662,17 +702,45 @@ async function aktifEkip($) {
   return liste.find(x => x.ad === varsayilan) ?? liste[0];
 }
 
-async function yukle($, ad) {
+// Arayüz üyesi var ama beceri kayıt anında görülmediyse true: oturum açılışında öbür eklentilerin komutları henüz
+// yüklenmemiş olabilir; üye başlatılmadan önce bir kez daha bakılır (beceriTazele).
+let beceriEksik = false;
+async function arayuzBecerisiVar($) {
+  try { return arayuzBecerileri(await $.command.list()); } catch { return []; }
+}
+async function yukle($, ad, duyur = false) {
   const liste = await ekipler($);
   const ekip = liste.find(x => x.ad === ad) ?? liste[0];
   await $.store.set(await aktifAnahtari(), ekip.ad);
   aktifUyeler = new Set(ekip.uyeler);
+  // frontend-design eklentisi kuruluysa yönergesi arayüz/tasarım üyelerinin bağlamına önceden yüklenir.
+  const arayuzcular = ekip.uyeler.filter(u => arayuzUyesiMi(u, rolu(ekip, u)));
+  const beceriler = arayuzcular.length ? await arayuzBecerisiVar($) : [];
+  const bagli = [];
   for (const u of ekip.uyeler) {
     if (!rolu(ekip, u)) continue;
-    try { await $.agent.register(spec(u, ekip)); } catch (err) { $.ui.toast(`ekip: ${u} kaydedilemedi (${String(err).slice(0, 60)})`); }
+    const yalin = spec(u, ekip);
+    const tanim = arayuzcular.includes(u) ? becerili(yalin, beceriler) : yalin;
+    try { await $.agent.register(tanim); if (tanim !== yalin) bagli.push(u); }
+    catch (err) {
+      // Motor beceri alanını geri çevirirse üye becerisiz kaydedilir: ekip eksik üyeyle kalmaz, neden de görünür.
+      let hata = err;
+      if (tanim !== yalin) {
+        try { await $.agent.register(yalin); hata = null; $.ui.toast(`ekip: ${u} frontend-design becerisi olmadan kaydedildi (${String(err).slice(0, 60)})`); } catch (err2) { hata = err2; }
+      }
+      if (hata) $.ui.toast(`ekip: ${u} kaydedilemedi (${String(hata).slice(0, 60)})`);
+    }
   }
+  beceriEksik = arayuzcular.length > 0 && !beceriler.length;
+  if (duyur && bagli.length) akisEkle("danisman", `frontend-design becerisi yüklendi: ${bagli.join(", ")}`, "danışman");
   await $.state.set(AKTIF, ekip.ad);
   return ekip;
+}
+/** Beceri kayıt anında görülmediyse üyeyi başlatmadan önce bir kez daha bakar; artık kuruluysa ekibi beceriyle yeniden kaydeder. */
+async function beceriTazele($) {
+  if (!beceriEksik) return;
+  if (!(await arayuzBecerisiVar($)).length) return;
+  try { await yukle($, (await aktifEkip($)).ad, true); } catch {}
 }
 
 async function kaydet($, liste) {
@@ -1188,7 +1256,7 @@ async function onayla($) {
   const ozel = Object.fromEntries(taslak.uyeler.map(({ gorev, dosyalar, beklenenDk, bagimli, maddeler, ...u }) => [u.name, u]));
   const ekip = { ad, amac: taslak.amac, hedef: taslak.hedef, oto: true, uyeler: ["danisman", ...taslak.uyeler.map(u => u.name)], ozel };
   await kaydet($, [...liste, ekip]);
-  await yukle($, ad);
+  await yukle($, ad, true);
   await $.state.set(TASLAK, null);
   await $.state.set(BRIFLER, []);
   // Bağımlı üyeler, bağlı oldukları üye bitince başlar (turn.complete).
@@ -1652,6 +1720,7 @@ async function kosuEkle($, id, tip, aciklama, model, tur, beklenenDk, devamSayi 
 // $.agent.spawn kendi agent.spawn hook'umuzdan geçmez: koşuyu burada elle kaydet.
 // o.model: danışmanın bu görev için seçtiği kademe (yoksa rolün modeli); o.yogun: işçi tablolu biçimde raporlar.
 export async function baslat($, uye, gorev, tur, o = {}) {
+  await beceriTazele($);
   const prompt = `${o.yogun ? "[YOĞUN] " : ""}${planModu ? PLAN_ON : ""}${gorev}`;
   // Denetmenin kademe atamaları (kademeOverride) danışmanın planındaki modelin yerine geçer.
   const ov = (await $.store.get("kademeOverride")) ?? {};
@@ -1965,6 +2034,7 @@ export function register(on) {
 
   on("agent.spawn", async ($, e, next) => {
     if (e.permissionMode) planModu = e.permissionMode === "plan";
+    if (String(e.subagentType ?? "").startsWith(`${P}:`)) await beceriTazele($); // ana modelin başlattığı ekip üyesi de beceriyle başlar
     const r = await next(e);
     // Ana modelin, ekipten devralıp başlattığı ajan: koşu turuna bağlanır (tur akışı ve son rapor sürer).
     const d = devredilen.get(e.subagentType);

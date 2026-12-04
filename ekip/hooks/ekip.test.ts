@@ -1383,3 +1383,160 @@ test('Fable kotası dolunca danışman Opus max effort', () => {
   expect(spec('danisman').effort).toBe('max')
   expect(yedekteMi(Date.now() + 61 * 60_000)).toBe(false)
 })
+
+// ── frontend-design becerisi: arayüz/tasarım üyelerine önceden yükleme ─────────────────────────────────────────────
+import { ARAYUZ_BECERISI, ARAYUZ_NOTU, arayuzBecerileri, arayuzIsiMi, arayuzUyesiMi, becerili } from './ekip.mjs'
+
+const FD = { name: 'frontend-design:frontend-design', description: 'Guidance for distinctive, intentional visual design', source: 'plugin', plugin: 'frontend-design' }
+
+test('arayüz becerisi: komut listesinden kurulum tespiti (saf)', () => {
+  expect(arayuzBecerileri([{ name: 'help', source: 'builtin' }, FD])).toEqual([ARAYUZ_BECERISI])
+  expect(arayuzBecerileri([{ name: '/frontend-design', source: 'plugin', plugin: 'frontend-design@synced' }])).toEqual([ARAYUZ_BECERISI])
+  // Başka eklentinin aynı adlı becerisi ya da ilgisiz komutlar: bağlanmaz.
+  expect(arayuzBecerileri([{ name: 'shipwright:frontend-design', source: 'plugin', plugin: 'shipwright' }])).toEqual([])
+  expect(arayuzBecerileri([{ name: 'design:design-critique', source: 'plugin', plugin: 'design' }])).toEqual([])
+  expect(arayuzBecerileri(null)).toEqual([])
+})
+
+test('arayüz işi ayrımı: ekran arayüzü evet; donanım arayüzü, devre tasarımı, kablo ekranı, pano hayır', () => {
+  for (const t of [
+    'panel-duzenleyici PyQt ana penceresinde grafik panelinin yerleşimini yeniler',
+    'web-arayuz Tank SCADA web sayfasının HTML/CSS düzenini yeniler',
+    'operator-ekrani Operatör ekranının kullanıcı arayüzünü sadeleştirir',
+    'python-gelistirici Ana pencerenin arayüzünü sadeleştirir',
+    'arayuz-test UART arayüzü üzerinden gelen veriyi gösteren dashboard widget\'ını test eder',
+    'seri-izleyici Seri port izleme arayüzünü yeniler',
+    'cizim QPainter ile kablo kesitini parametrik çizer',
+  ]) expect(arayuzIsiMi(t)).toBe(true)
+  for (const t of [
+    'spi-surucu SPI arayüzü sürücüsünü DMA ile yeniden yazar',
+    'haberlesme RS-485 haberleşme arayüzünde Modbus RTU zamanlamasını düzeltir',
+    'uart-katmani İletişim arayüzü için halka tampon',
+    'firmware-analizci STM32 ADC arayüz kartı için örnekleme zamanlamasını inceler',
+    'devre-tasarimci HFCT ön yükselteç devre tasarımını gözden geçirir',
+    'pcb-inceleyici Altium PCB tasarım kurallarını denetler',
+    'kablo-ekrani Kablo ekran tasarımı: kesit ve topraklama',
+    'pano-olcum Elektrik panosundaki ölçüm noktalarını listeler',
+    'filtre-tasarimi Sayısal filtre tasarımı ve pencere fonksiyonu tasarımı',
+    'dalga-formu Dalga formu düzenleme ve PRPD deseni çıkarımı',
+    '', null,
+  ]) expect(arayuzIsiMi(t as never)).toBe(false)
+  // Hazır rollerde yalnız iki üye arayüz üyesidir; danışman hiçbir zaman değildir.
+  expect(Object.keys(ROLLER).filter(n => arayuzUyesiMi(n, (ROLLER as any)[n]))).toEqual(['arayuz-gelistirici', 'tasarimci'])
+  expect(arayuzUyesiMi('danisman', { rol: 'danisman', description: 'arayüz ekibini yönetir' })).toBe(false)
+  expect(arayuzUyesiMi('python-gelistirici', { description: 'Python aracını geliştirir', arayuz: true })).toBe(true)
+  expect(arayuzUyesiMi('python-gelistirici', { description: 'Python aracını geliştirir' })).toBe(false)
+})
+
+test('becerili: beceri ve not eklenir, girdi değişmez; iç işaretler (arayuz, inen) ajan tanımına sızmaz', () => {
+  const yalin: any = spec('arayuz-gelistirici')
+  const b: any = becerili(yalin, [ARAYUZ_BECERISI])
+  expect(b.skills).toEqual([ARAYUZ_BECERISI])
+  expect(b.prompt.startsWith(yalin.prompt)).toBe(true)
+  expect(b.prompt.endsWith(ARAYUZ_NOTU)).toBe(true)
+  expect(b.tools).toEqual(yalin.tools)              // Skill aracı eklenmez: beceri listesinin token yükü gelmez
+  expect(yalin.skills).toBeUndefined()
+  expect(becerili(yalin, [])).toBe(yalin)
+  expect(becerili(b, [ARAYUZ_BECERISI]).skills).toEqual([ARAYUZ_BECERISI])   // yinelenmez
+  const ekip: any = { ozel: { 'web-arayuz': { name: 'web-arayuz', rol: 'isci', model: 'opus', description: 'd', prompt: 'p', tools: ['Read'], arayuz: true, inen: true, gorev: 'g' } } }
+  expect(Object.keys(spec('web-arayuz', ekip)).sort()).toEqual(['description', 'model', 'name', 'prompt', 'tools'])
+})
+
+test('plan: görevinde ekran arayüzü geçen üye işaretlenir; donanım arayüzü işaretlenmez', () => {
+  const p: any = planDogrula({ ad: 'E', uyeler: [
+    { ad: 'python-gelistirici', aciklama: 'Python aracını geliştirir', talimat: 't', araclar: ['Read', 'Edit'], gorev: 'Ana pencerenin arayüzünü sadeleştir' },
+    { ad: 'spi-surucu', aciklama: 'Sürücü yazar', talimat: 't', araclar: ['Read', 'Edit'], gorev: 'SPI arayüzü sürücüsünü DMA ile yaz' },
+  ] })
+  expect(p.uyeler.map((u: any) => Boolean(u.arayuz))).toEqual([true, false])
+})
+
+const tasarimEkibi = (on: any, komutlar: () => unknown[], kayit: any[]) => {
+  mock.store(on, { 'aktif:/proje': 'Tasarım ekibi' })
+  on('command.register', () => ({ value: undefined }) as never)
+  on('command.list', () => ({ value: komutlar() }) as never)
+  on('session.start', (_$: unknown, e: any) => e as never)
+  on('agent.register', (_$: unknown, e: any) => (kayit.push(e), { value: { agent: `ekip:${e.name}` } }) as never)
+}
+const sonKayit = (kayit: any[], ad: string) => kayit.filter(k => k.name === ad).at(-1)
+
+test('frontend-design kuruluysa arayüz/tasarım üyeleri beceriyle kaydedilir; öbür üyelere dokunulmaz', async ($, on) => {
+  const kayit: any[] = []
+  tasarimEkibi(on, () => [{ name: 'help', source: 'builtin' }, FD], kayit)
+  await $.session.start({ cwd: '/proje', surface: 'terminal', isInteractive: true } as never)
+  for (const ad of ['tasarimci', 'arayuz-gelistirici']) {
+    expect(sonKayit(kayit, ad).skills).toEqual([ARAYUZ_BECERISI])
+    expect(sonKayit(kayit, ad).prompt).toContain('ARAYÜZ BECERİSİ')
+  }
+  for (const ad of ['danisman', 'hizli-isci', 'hafif-isci', 'model-izci']) {
+    expect(sonKayit(kayit, ad).skills).toBeUndefined()
+    expect(sonKayit(kayit, ad).prompt).not.toContain('ARAYÜZ BECERİSİ')
+  }
+})
+
+test('frontend-design kurulu değilse hiçbir üyeye beceri yazılmaz (eski davranış)', async ($, on) => {
+  const kayit: any[] = []
+  tasarimEkibi(on, () => [{ name: 'help', source: 'builtin' }], kayit)
+  await $.session.start({ cwd: '/proje', surface: 'terminal', isInteractive: true } as never)
+  expect(kayit.length).toBeGreaterThan(4)
+  expect(kayit.some(k => k.skills)).toBe(false)
+  expect(sonKayit(kayit, 'tasarimci').prompt).toBe(ROLLER.tasarimci.prompt)
+})
+
+test('motor beceri alanını geri çevirirse üye becerisiz kaydedilir ve nedeni bildirilir', async ($, on) => {
+  const toasts: string[] = []
+  on('ui.toast', (_$: unknown, e: any) => (toasts.push(String(e.text)), { value: undefined }) as never)
+  mock.store(on, { 'aktif:/proje': 'Tasarım ekibi' })
+  on('command.register', () => ({ value: undefined }) as never)
+  on('command.list', () => ({ value: [FD] }) as never)
+  on('session.start', (_$: unknown, e: any) => e as never)
+  const kayit: any[] = []
+  on('agent.register', (_$: unknown, e: any) => {
+    if (e.skills) throw new Error('unknown skill frontend-design:frontend-design')
+    kayit.push(e)
+    return { value: { agent: `ekip:${e.name}` } } as never
+  })
+  await $.session.start({ cwd: '/proje', surface: 'terminal', isInteractive: true } as never)
+  expect(kayit.map(k => k.name)).toEqual(expect.arrayContaining(['danisman', 'tasarimci', 'arayuz-gelistirici', 'hizli-isci', 'hafif-isci']))
+  expect(sonKayit(kayit, 'tasarimci').prompt).toBe(ROLLER.tasarimci.prompt)
+  expect(toasts.filter(t => /frontend-design becerisi olmadan kaydedildi/.test(t)).length).toBe(2)
+  expect(toasts.some(t => /kaydedilemedi/.test(t))).toBe(false)
+})
+
+test('beceri oturum açılışında görülmediyse üye başlatılmadan önce yeniden bakılır ve beceriyle kaydedilir', async ($, on) => {
+  const kayit: any[] = []
+  let komutlar: unknown[] = []                       // açılışta eklenti komutları henüz yok
+  tasarimEkibi(on, () => komutlar, kayit)
+  on('agent.spawn', () => ({ model: 'opus', agentId: 'u1' }) as never)
+  await $.session.start({ cwd: '/proje', surface: 'terminal', isInteractive: true } as never)
+  expect(sonKayit(kayit, 'tasarimci').skills).toBeUndefined()
+  komutlar = [FD]                                    // eklenti sonradan yüklendi
+  await $.agent.spawn({ prompt: 'Ana ekranı yeniden tasarla', subagentType: 'ekip:tasarimci' } as never)
+  expect(sonKayit(kayit, 'tasarimci').skills).toEqual([ARAYUZ_BECERISI])
+  const n = kayit.length
+  await $.agent.spawn({ prompt: 'devam', subagentType: 'ekip:tasarimci' } as never)
+  expect(kayit.length).toBe(n)                       // bir kez bağlandıktan sonra her başlatmada yeniden kayıt yok
+})
+
+test('Fable planı: arayüz işi yapan üye beceriyle, donanım üyesi becerisiz kaydedilir', async ($, on) => {
+  mock.clock(on)
+  mock.store(on, { izciDeneme: Date.now() })   // model profili yenilemesi takvime bağlı: test tarihe göre kırılmasın
+  on('ui.toast', () => ({ value: undefined }) as never)
+  on('session.start', (_$: unknown, e: any) => e as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('command.list', () => ({ value: [FD] }) as never)
+  on('ui.open', () => ({ value: { isPlaced: true } }) as never)
+  const kayit: any[] = []
+  on('agent.register', (_$: unknown, e: any) => (kayit.push(e), { value: { agent: `ekip:${e.name}` } }) as never)
+  on('model.complete', () => ({ value: { isAnswered: true, usage: {}, text: JSON.stringify({ ad: 'SCADA Ekibi', amac: 'ekran', uyeler: [
+    { ad: 'python-gelistirici', aciklama: 'Python aracını geliştirir', talimat: 't', araclar: ['Read', 'Edit'], gorev: 'Ana pencerenin arayüzünü sadeleştir' },
+    { ad: 'spi-surucu', aciklama: 'Sürücü yazar', talimat: 't', araclar: ['Read', 'Edit'], gorev: 'SPI arayüzü sürücüsünü DMA ile yaz' },
+  ] }) } }) as never)
+  on('agent.spawn', (_$: unknown, e: any) => ({ model: 'opus', agentId: `f-${e.subagent_type ?? e.subagentType}` }) as never)
+  await $.session.start({ cwd: '/proje', surface: 'terminal', isInteractive: true } as never)
+  await $.command.run({ command: 'ekip', args: 'kur Tank SCADA ana penceresini sadeleştir ve SPI sürücüsünü yaz', origin: 'user' } as never)
+  await new Promise(r => setTimeout(r, 50))
+  expect(sonKayit(kayit, 'python-gelistirici').skills).toEqual([ARAYUZ_BECERISI])
+  expect(sonKayit(kayit, 'python-gelistirici').arayuz).toBeUndefined()
+  expect(sonKayit(kayit, 'spi-surucu').skills).toBeUndefined()
+  expect(sonKayit(kayit, 'spi-surucu').prompt).not.toContain('ARAYÜZ BECERİSİ')
+})
