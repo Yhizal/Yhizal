@@ -44,6 +44,14 @@ export function cacheGuncelle(c, u, now, ttlMs) {
     iska: once.iska + (iska ? 1 : 0), ...(neden ? { neden } : {}),
   };
 }
+// Motorun kendi ölçümü (Claude Code 2.1.333+, `promptCache`): TTL ve bitiş anı tahmin yerine gerçek değerden gelir.
+// Eski sürümde alan yoktur (pc tanımsız); o zaman yukarıdaki tahmin aynen kalır.
+export function cacheDuzelt(c, pc) {
+  if (!c || !pc) return c;
+  const ttlMs = pc.ttl === "1h" ? TTL.abonelik : pc.ttl === "5m" ? TTL.api : c.ttlMs;
+  if (typeof pc.expiresAt !== "number" || !Number.isFinite(pc.expiresAt)) return ttlMs === c.ttlMs ? c : { ...c, ttlMs };
+  return { ...c, ttlMs, son: pc.expiresAt - ttlMs };
+}
 export function bin(n) {
   return n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
 }
@@ -194,6 +202,13 @@ export function register(on) {
 
   on("session.measure", async ($, e, next) => {
     if (e.changed.includes("rateLimits")) await store($, e.rateLimits);
+    if (e.promptCache && e.changed.includes("promptCache")) {
+      try {
+        const { value: c = null } = await $.state.get(CACHE);
+        const d = cacheDuzelt(c, e.promptCache);
+        if (d !== c) await $.state.set(CACHE, d);
+      } catch {}
+    }
     return next(e);
   });
 
@@ -208,7 +223,9 @@ export function register(on) {
     if (!e.agentId && r?.usage) {
       const { value: c = null } = await $.state.get(CACHE);
       const { value: limits = [] } = await $.state.get(LIMITS);
-      await $.state.set(CACHE, cacheGuncelle(c, r.usage, Date.now(), limits.length ? TTL.abonelik : TTL.api));
+      let pc;
+      try { pc = (await $.session.usage())?.promptCache; } catch {}
+      await $.state.set(CACHE, cacheDuzelt(cacheGuncelle(c, r.usage, Date.now(), limits.length ? TTL.abonelik : TTL.api), pc));
     }
     return r;
   });

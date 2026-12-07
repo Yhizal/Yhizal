@@ -83,6 +83,22 @@ test('önbellek durumu: sıcak → %20 altında uyarı → soğuk; soğukta yeni
   expect(cacheDurum(null, 0)).toBeNull()                              // ilk yanıttan önce hiçbir şey gösterme
 })
 
+import { cacheDuzelt } from './kota-cubugu.mjs'
+
+test('önbellek: motorun ölçümü (promptCache) tahmini düzeltir; alan yoksa tahmin kalır', () => {
+  const c: any = cacheGuncelle(null, U(0, 40_000), 0, TTL.abonelik)   // tahmin: 1 saat
+  expect(cacheDuzelt(c, undefined)).toBe(c)                           // eski sürüm: dokunma
+  expect(cacheDuzelt(null, { isWarm: true, ttl: '5m', expiresAt: 1 })).toBeNull()
+  const d: any = cacheDuzelt(c, { isWarm: true, ttl: '5m', expiresAt: 290_000 })
+  expect(d.ttlMs).toBe(TTL.api)
+  const s: any = cacheDurum(d, 50_000)
+  expect(s.ttl).toBe('5dk'); expect(s.kalan).toBe(240_000)            // gerçek bitiş anına göre
+  expect(cacheDurum(d, 300_000)!.sicak).toBe(false)
+  expect(d.okunan).toBe(c.okunan); expect(d.iska).toBe(c.iska)        // sayaçlar korunur
+  const e: any = cacheDuzelt(c, { isWarm: false, ttl: '5m' })          // bitiş anı yok: yalnız süre düzelir
+  expect(e.ttlMs).toBe(TTL.api); expect(e.son).toBe(c.son)
+})
+
 test('cam kart: dönem sonu tahmini gölgesi ve dakika içinde değişmeyen SVG metni', () => {
   const lim = [{ kind: 'five_hour', percentUsed: 20, resetsAt: at(3 * H) }]
   const [r] = kotaSatirlari(lim, NOW)
