@@ -3,7 +3,7 @@
 Modların (ekip, diff-disiplin, kota-cubugu) hangi Claude Code sürümüne kadar gözden geçirildiğinin kaydı.
 Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
 
-- **Son bakılan sürüm:** 2.1.332 (25 Kasım 2026; 30 Kasım taramasında daha yenisi yoktu)
+- **Son bakılan sürüm:** 2.1.337 (7 Aralık 2026 taraması). Kurulu komut satırı hâlâ 2.1.332; mod API tanımı 2.1.335 ile yazılmış.
 - **Superpowers:** 7.0.2 (3 Kasım 2026), en güncel
 - **Diğer eklentiler:** design 1.2.0, cowork-plugin-management 0.2.2 (claude.ai'den eşitleniyor, kendiliğinden güncellenir); next-steps@claude-community 1.0.0
 - **Modların alt sınırı:** `engines["claude-code"] >= 2.1.287`
@@ -23,6 +23,28 @@ Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
   (hata olursa motor son `next` sonucunu kullanır, iki kez başlatmaz).
 - Bağlayıcı: Microsoft 365 (SharePoint) bağlı değil; AR-GE Portal SharePoint köprüsü işleri için aday
 - Depo uzak adresi taşınmış: push "moved to https://github.com/Yhizal/Yhizal.git" diyor; `origin` güncellenmeli mi Yusuf'a sorulacak.
+- Komut satırı 2.1.332'de kaldı (npm'de 2.1.337 var): `npm i -g @anthropic-ai/claude-code` Yusuf'un kararı. Güncellenene kadar
+  testler 2.1.332 motoruyla koşar; 2.1.333+ alanları (`promptCache` gibi) yalnız birim testle doğrulanır.
+- kota-cubugu: `promptCache.lastMissCauses` ile ıskalama nedenini motordan almak (şimdi tahmin: model değişti / süre doldu / düştü) (2.1.333)
+- ekip: `$.session.waitUntil` ile `claude -p` çıkışında son kontrolün bitmesini beklemek (2.1.333)
+- ekip: `$.state.set(..., { lasts: "transcript" })` ile tur/koşu durumunun resume, fork ve sıkıştırmadan sağ çıkması (2.1.333)
+- ekip: `$.ui.toast` `key`/`place` ile aynı ajanın bildirimlerini tek satırda yenilemek (2.1.333); panoda `overflowY="scroll"` ve çalışan `Progress` dönen imi (2.1.337)
+- ekip: `session.stop` olayında `source`/`via` (2.1.335) ile "kullanıcı mı durdurdu" ayrımı; durdurulan tur için otomatik devamı kesmek
+- ekip: iş akışında tek ajanı durdurma (2.1.333) "durdur" brifinde kullanılabilir mi, API'den bakılacak
+
+## 2.1.333 – 2.1.337 sonucu (7 Aralık 2026)
+- kota-cubugu 0.5.0: önbellek geri sayımı motorun `promptCache` ölçümünü (gerçek bitiş anı ve 5dk/1sa süresi) kullanır;
+  alan yoksa (2.1.332 ve öncesi) eski tahmin aynen çalışır. `cacheDuzelt` saf işlevi + testi. Canlı motorda (2.1.333+) gözle doğrulanmadı.
+- Kod üzerinden denetlendi, değişiklik gerekmedi:
+  - `session.state` / `session.load` olayları `*` ve `session.*` dinleyenlere de gider (2.1.333): üç modda böyle kanca yok.
+  - `/compact` çıktısı `compaction` kapısından gelir (2.1.333): modlar kapıya göre eşleştirmiyor.
+  - `session.start` iki kez duyulabilir (2.1.334): üç modun kancası sayaçları iptal edip yeniden kuruyor, tekrar çalışmaya dayanıklı.
+  - `$.agent.spawn` `cwd` artık uygulanıyor (2.1.333): ekip `cwd` göndermiyor.
+  - `next.origin` yeni alanlar (2.1.333): testler origin'i birebir karşılaştırmıyor.
+- Yusuf'a iyi gelenler (iş gerektirmez): mod düğmelerinde kaybolan tıklama (2.1.337), tam ekranda ikinci tıklama gereği (2.1.336),
+  mod çizen oturumda `/export` takılması (2.1.334), Windows Git Bash'te uzun komutun kesilmesi (2.1.335–337), Code Mode düzeltmeleri (2.1.334).
+- İzlenecek: auto mod daha çok Bash/PowerShell komutunu denetliyor (2.1.336); ekip işçilerinde ret artarsa kayıtlar incelenecek.
+- Eklentiler değişmedi: superpowers 7.0.2, design 1.2.0, cowork 0.2.2, next-steps 1.0.0. Pazar yerleri tazelendi (4), güncellenecek eklenti yok.
 
 ## 30 Kasım 2026 taraması (yeni sürüm yok)
 - Claude Code 2.1.332 hâlâ en güncel; eklentiler güncel (superpowers 7.0.2, design 1.2.0, cowork 0.2.2, next-steps 1.0.0).
