@@ -1352,6 +1352,13 @@ export function turAdimi(tur, kosular, kosu, ad) {
   return { acilan, ertelenen: [], bekleyen: kalan, tetik };
 }
 /** Üye işini ön koşul olarak tamamlayamadı mı (saf)? */
+// Alt ajan raporunu son metin olarak değil "SubagentHandback" aracıyla teslim edebilir; o zaman son metin boş kalır.
+const TESLIM_ARACI = /^SubagentHandback$/i;
+const teslimMesaji = new Map();
+export const sonCevap = (answer, teslim) => {
+  const a = String(answer ?? "").trim(), t = String(teslim ?? "").trim();
+  return t.length > a.length ? t : a;
+};
 export const engelliCikti = kosu => kosu.durum !== "bitti" || Boolean(bayrak(kosu.cikti)) || /(^|\n)\s*ARAÇ GEREK[İI]R\s*:/i.test(String(kosu.cikti ?? ""));
 const engelNedeni = kosu => kosu.durum !== "bitti" ? kosu.durum : tek((String(kosu.cikti ?? "").match(/(ENGEL|KARAR GEREK[İI]R|ARAÇ GEREK[İI]R)\s*:\s*(.*)/i) ?? [])[0] ?? "ön koşul tutmadı", 160);
 /** Yarıda kalan işçiyi aynı turda kaldığı yerden yeniden başlatır; başlattıysa true (tur değerlendirmesi yeni koşuyu bekler). */
@@ -2052,11 +2059,13 @@ export function register(on) {
     sessizUyarilan.delete(e.agentId);
     sonEylem.delete(e.agentId); // koşu listede olmasa da (kırpılmış) kayıt sızmasın
     const durum = e.isAborted ? "iptal" : e.reason && e.reason !== "answer" ? "hata" : "bitti";
+    const cevap = sonCevap(e.answer, teslimMesaji.get(e.agentId));
+    teslimMesaji.delete(e.agentId);
     let kosu = null;
     await kosularGuncelle($, k => {
       const i = k.findIndex(x => x.id === e.agentId);
       if (i < 0) return null;
-      kosu = { ...k[i], durum, bitis: Date.now(), cikti: String(e.answer ?? "").slice(0, 4000), ozet: ozetSatiri(e.answer), maddeRapor: maddeSatirlari(e.answer), ...(eylemSayac.has(e.agentId) ? { eylemler: eylemSayac.get(e.agentId) } : {}) };
+      kosu = { ...k[i], durum, bitis: Date.now(), cikti: cevap.slice(0, 4000), ozet: ozetSatiri(cevap), maddeRapor: maddeSatirlari(cevap), ...(eylemSayac.has(e.agentId) ? { eylemler: eylemSayac.get(e.agentId) } : {}) };
       return k.map((x, j) => (j === i ? kosu : x));
     });
     eylemSayac.delete(e.agentId);
@@ -2090,6 +2099,11 @@ export function register(on) {
   // Canlı akış: ekip işçilerinin her araç çağrısı "şu an ne yapıyor" olarak kaydedilir.
   on("tool.call", async ($, e, next) => {
     if (e.agentId) {
+      // Rapor, son metin yerine teslim aracıyla gönderilmiş olabilir; turn.complete bunu çıktı sayar.
+      if (TESLIM_ARACI.test(String(e.tool ?? e.name ?? ""))) {
+        const m = String(e.message ?? e.input?.message ?? "").trim();
+        if (m) teslimMesaji.set(e.agentId, m);
+      }
       cark($);
       const { value: k = [] } = await $.state.get(KOSULAR);
       const kosu = k.find(x => x.id === e.agentId);

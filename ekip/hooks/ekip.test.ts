@@ -1,5 +1,5 @@
 import { test, expect, mock } from 'claude-code/testing'
-import { ROLLER, SABLON_EKIPLER, DANISMAN_MODEL, ISCI_MODEL, spec, durumu, incelemePrompt, sure, planDogrula, atamalar, jsonAl, ilerleme, temaSec, TEMALAR, serit, piksel, SERIT_W, firmwareMi, VARSAYILAN_EKIP, turAdimi, kararOku, sonKontrolPrompt, elleKontrolEdilecek, semaVerisi, denetmenIstemi, denetmenPlanDogrula, uygulaPlan, akisEkle, ozetSatiri, eylemMetni, kaynakSec, yedekRapor, baglamTopla, turetilmisAkis, sonucMetni, sessizKosular, bekleyenSonuc, tasarimMi, maddeSatirlari, maddeleriBirlestir, maddeListesi, acikMaddeler, kesikMi, devamHedefi, otoDevamKarari, retMaddesi, OTO_DEVAM_MAX, yedekSonRapor, sonRaporGecerli, istekMetni, gorselYollariBul, kararsizRet, araclariTamamla, engelliCikti, DANISMAN_ADAYLAR, kotaHatasi, yarimKaldi, devamGorevi, ilerlemeDurumu, kritikSoru, DEVAM_MAX, tasarimAraclari } from './ekip.mjs'
+import { ROLLER, SABLON_EKIPLER, DANISMAN_MODEL, ISCI_MODEL, spec, durumu, incelemePrompt, sure, planDogrula, atamalar, jsonAl, ilerleme, temaSec, TEMALAR, serit, piksel, SERIT_W, firmwareMi, VARSAYILAN_EKIP, turAdimi, kararOku, sonKontrolPrompt, elleKontrolEdilecek, semaVerisi, denetmenIstemi, denetmenPlanDogrula, uygulaPlan, akisEkle, ozetSatiri, eylemMetni, kaynakSec, yedekRapor, baglamTopla, turetilmisAkis, sonucMetni, sessizKosular, bekleyenSonuc, tasarimMi, maddeSatirlari, maddeleriBirlestir, maddeListesi, acikMaddeler, kesikMi, devamHedefi, otoDevamKarari, retMaddesi, OTO_DEVAM_MAX, yedekSonRapor, sonRaporGecerli, istekMetni, gorselYollariBul, kararsizRet, araclariTamamla, engelliCikti, DANISMAN_ADAYLAR, kotaHatasi, yarimKaldi, devamGorevi, ilerlemeDurumu, kritikSoru, DEVAM_MAX, tasarimAraclari, sonCevap } from './ekip.mjs'
 import { sadeSvg as semaSvg, ikonSec, adimCumlesi, eylemOzeti } from './sade.mjs'
 import { KARAR_ILKESI, ISCI_FORMAT, KADEME_EK, MODEL_PROFILI_VARSAYILAN, eforSec, profilDogrula } from './kurallar.mjs'
 
@@ -1539,4 +1539,28 @@ test('Fable planı: arayüz işi yapan üye beceriyle, donanım üyesi becerisiz
   expect(sonKayit(kayit, 'python-gelistirici').arayuz).toBeUndefined()
   expect(sonKayit(kayit, 'spi-surucu').skills).toBeUndefined()
   expect(sonKayit(kayit, 'spi-surucu').prompt).not.toContain('ARAYÜZ BECERİSİ')
+})
+
+test('rapor teslim aracıyla (SubagentHandback) gelirse çıktı boş sayılmaz', async ($, on) => {
+  expect(sonCevap('', 'ÖZET: 5 düzeltme doğrulandı')).toBe('ÖZET: 5 düzeltme doğrulandı')
+  expect(sonCevap('Raporu teslim ettim.', 'ÖZET: uzun rapor, tablo ve bulgular burada')).toMatch(/^ÖZET: uzun rapor/)
+  expect(sonCevap('ÖZET: son metindeki tam rapor burada duruyor', 'kısa not')).toMatch(/^ÖZET: son metindeki/)
+  mock.store(on, { izciDeneme: Date.now() })
+  on('ui.toast', () => ({ value: undefined }) as never)
+  on('ui.log', () => ({ value: undefined }) as never)
+  on('session.start', (_$: unknown, e: any) => e as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('agent.register', (_$: unknown, e: any) => ({ value: { agent: `ekip:${e.name}` } }) as never)
+  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'h1' }) as never)
+  on('tool.call', () => ({ result: 'ok' }) as never)
+  on('ui.open', () => ({ value: { isPlaced: true } }) as never)
+  on('turn.complete', () => ({ text: '' }) as never)
+  const istekler: string[] = []
+  on('model.complete', (_$: unknown, e: any) => (istekler.push(JSON.stringify(e)), { value: { isAnswered: true, usage: {}, text: 'Denetim bitti.' } }) as never)
+  await $.session.start({ cwd: '/proje', surface: 'terminal', isInteractive: true } as never)
+  await $.agent.spawn({ prompt: 'TR belgelerinin denetimi', subagentType: 'ekip:kod-inceleyici' } as never)
+  await $.tool.call({ tool: 'SubagentHandback', message: 'ÖZET: 5 düzeltmenin hepsi ölçümle doğrulandı.\n| Madde | Sonuç |\n|---|---|\n| 1 | PASS |', agentId: 'h1' } as never)
+  await $.turn.complete({ agentId: 'h1', answer: '', durationMs: 9000, isAborted: false, turnId: 't', reason: 'answer' } as never)
+  await new Promise(r => setTimeout(r, 80))
+  expect(istekler.some(x => /5 düzeltmenin hepsi/.test(x))).toBe(true)   // ara rapora boş değil, teslim edilen rapor gider
 })
