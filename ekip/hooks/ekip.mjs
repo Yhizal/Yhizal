@@ -614,6 +614,12 @@ export function yarimKaldi(kosu, maxTurns) {
   const sinirda = maxTurns && (kosu.adim ?? 0) >= maxTurns - 1 && !(kosu.maddeRapor?.length);
   return kosu.durum === "hata" || bos || Boolean(sinirda);
 }
+/** Tursuz (ana oturumun ya da kullanıcının verdiği) işçi rapor yazmadan mı durdu (saf)? Genellikle adım sınırıdır;
+ *  ana oturum onu sürdürebilir, bu yüzden iş "bitti" sayılmaz ve son kontrol o sırada yapılmaz. */
+export function raporsuzDurdu(kosu) {
+  if (!kosu || kosu.tur || kosu.durum !== "bitti" || !String(kosu.tip ?? "").startsWith(`${P}:`) || /:(danisman|model-izci)$/.test(kosu.tip)) return false;
+  return String(kosu.cikti ?? "").trim() === ""; // kısa ama gerçek rapor ("7 test eklendi") bitmiş iştir
+}
 /** Yarıda kalan görevi sürdürme metni (saf). */
 export function devamGorevi(kosu, sayi) {
   return `DEVAM (${sayi}/${DEVAM_MAX}): Bu görev bir önceki çalışmada yarıda kaldı (çıktı boş, hata ya da adım sınırı). ` +
@@ -2058,7 +2064,8 @@ export function register(on) {
     sonEtkinlik.delete(e.agentId);
     sessizUyarilan.delete(e.agentId);
     sonEylem.delete(e.agentId); // koşu listede olmasa da (kırpılmış) kayıt sızmasın
-    const durum = e.isAborted ? "iptal" : e.reason && e.reason !== "answer" ? "hata" : "bitti";
+    let durum = e.isAborted ? "iptal" : e.reason && e.reason !== "answer" ? "hata" : "bitti";
+    let kesildi = false;
     const cevap = sonCevap(e.answer, teslimMesaji.get(e.agentId));
     teslimMesaji.delete(e.agentId);
     let kosu = null;
@@ -2066,6 +2073,8 @@ export function register(on) {
       const i = k.findIndex(x => x.id === e.agentId);
       if (i < 0) return null;
       kosu = { ...k[i], durum, bitis: Date.now(), cikti: cevap.slice(0, 4000), ozet: ozetSatiri(cevap), maddeRapor: maddeSatirlari(cevap), ...(eylemSayac.has(e.agentId) ? { eylemler: eylemSayac.get(e.agentId) } : {}) };
+      // Rapor yazmadan duran tursuz işçi "bitti" değildir: yarım iş üzerinde son kontrol yapılıp yanlış "Yapılmadı" raporu çıkmasın.
+      if (raporsuzDurdu(kosu)) { kesildi = true; durum = "hata"; kosu = { ...kosu, durum, ozet: "rapor yazmadan durdu (adım sınırı olabilir)" }; }
       return k.map((x, j) => (j === i ? kosu : x));
     });
     eylemSayac.delete(e.agentId);
@@ -2092,6 +2101,7 @@ export function register(on) {
     if (izci === e.agentId) { await izciBitti($, kosu.cikti, durum === "bitti"); return r; }
     if (kosu.tur && await yarimdanSurdur($, kosu, ad)) return r;
     if (kosu.tur) void turIlerle($, kosu, ad).catch(err => $.ui.toast(`ekip: tur akışı hatası — ${String(err).slice(0, 80)}`));
+    else if (kesildi) await sohbeteYaz($, `${ad} rapor yazmadan durdu — son kontrol ertelendi`, `Görev: ${tek(kosu.aciklama, 120)}\nİşçi büyük olasılıkla adım sınırına takıldı; iş bitmiş sayılmadı ve yarım iş üzerinde son kontrol yapılmadı. İşçi sürdürülüp raporunu verdiğinde son kontrol o zaman yapılır.`, { modele: true });
     else void elleSonKontrol($).catch(err => $.ui.toast(`ekip: son kontrol hatası — ${String(err).slice(0, 80)}`));
     return r;
   });

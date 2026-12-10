@@ -1,5 +1,5 @@
 import { test, expect, mock } from 'claude-code/testing'
-import { ROLLER, SABLON_EKIPLER, DANISMAN_MODEL, ISCI_MODEL, spec, durumu, incelemePrompt, sure, planDogrula, atamalar, jsonAl, ilerleme, temaSec, TEMALAR, serit, piksel, SERIT_W, firmwareMi, VARSAYILAN_EKIP, turAdimi, kararOku, sonKontrolPrompt, elleKontrolEdilecek, semaVerisi, denetmenIstemi, denetmenPlanDogrula, uygulaPlan, akisEkle, ozetSatiri, eylemMetni, kaynakSec, yedekRapor, baglamTopla, turetilmisAkis, sonucMetni, sessizKosular, bekleyenSonuc, tasarimMi, maddeSatirlari, maddeleriBirlestir, maddeListesi, acikMaddeler, kesikMi, devamHedefi, otoDevamKarari, retMaddesi, OTO_DEVAM_MAX, yedekSonRapor, sonRaporGecerli, istekMetni, gorselYollariBul, kararsizRet, araclariTamamla, engelliCikti, DANISMAN_ADAYLAR, kotaHatasi, yarimKaldi, devamGorevi, ilerlemeDurumu, kritikSoru, DEVAM_MAX, tasarimAraclari, sonCevap } from './ekip.mjs'
+import { ROLLER, SABLON_EKIPLER, DANISMAN_MODEL, ISCI_MODEL, spec, durumu, incelemePrompt, sure, planDogrula, atamalar, jsonAl, ilerleme, temaSec, TEMALAR, serit, piksel, SERIT_W, firmwareMi, VARSAYILAN_EKIP, turAdimi, kararOku, sonKontrolPrompt, elleKontrolEdilecek, semaVerisi, denetmenIstemi, denetmenPlanDogrula, uygulaPlan, akisEkle, ozetSatiri, eylemMetni, kaynakSec, yedekRapor, baglamTopla, turetilmisAkis, sonucMetni, sessizKosular, bekleyenSonuc, tasarimMi, maddeSatirlari, maddeleriBirlestir, maddeListesi, acikMaddeler, kesikMi, devamHedefi, otoDevamKarari, retMaddesi, OTO_DEVAM_MAX, yedekSonRapor, sonRaporGecerli, istekMetni, gorselYollariBul, kararsizRet, araclariTamamla, engelliCikti, DANISMAN_ADAYLAR, kotaHatasi, yarimKaldi, devamGorevi, ilerlemeDurumu, kritikSoru, DEVAM_MAX, tasarimAraclari, sonCevap, raporsuzDurdu } from './ekip.mjs'
 import { sadeSvg as semaSvg, ikonSec, adimCumlesi, eylemOzeti } from './sade.mjs'
 import { KARAR_ILKESI, ISCI_FORMAT, KADEME_EK, MODEL_PROFILI_VARSAYILAN, eforSec, profilDogrula } from './kurallar.mjs'
 
@@ -1563,4 +1563,38 @@ test('rapor teslim aracıyla (SubagentHandback) gelirse çıktı boş sayılmaz'
   await $.turn.complete({ agentId: 'h1', answer: '', durationMs: 9000, isAborted: false, turnId: 't', reason: 'answer' } as never)
   await new Promise(r => setTimeout(r, 80))
   expect(istekler.some(x => /5 düzeltmenin hepsi/.test(x))).toBe(true)   // ara rapora boş değil, teslim edilen rapor gider
+})
+
+test('rapor yazmadan duran tursuz işçi bitti sayılmaz; yarım iş üzerinde son kontrol başlamaz', async ($, on) => {
+  const k = { tip: 'ekip:uygulayici', durum: 'bitti', cikti: '' }
+  expect(raporsuzDurdu(k)).toBe(true)
+  expect(raporsuzDurdu({ ...k, cikti: 'ÖZET: Dashboard düzeni uygulandı, testler geçti, 3 dosya değişti.' })).toBe(false)
+  expect(raporsuzDurdu({ ...k, tur: 1 })).toBe(false)                    // turlu işte yarimdanSurdur devreye girer
+  expect(raporsuzDurdu({ ...k, tip: 'ekip:danisman' })).toBe(false)
+  expect(raporsuzDurdu({ ...k, durum: 'iptal' })).toBe(false)
+  mock.store(on, { izciDeneme: Date.now() })
+  on('ui.toast', () => ({ value: undefined }) as never)
+  const satirlar: string[] = []
+  on('ui.log', (_$: unknown, e: any) => (satirlar.push(JSON.stringify(e)), { value: undefined }) as never)
+  on('session.append', (_$: unknown, e: any, next: any) => next(e))
+  on('session.start', (_$: unknown, e: any) => e as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('agent.register', (_$: unknown, e: any) => ({ value: { agent: `ekip:${e.name}` } }) as never)
+  const baslayan: string[] = []
+  on('agent.spawn', (_$: unknown, e: any) => (baslayan.push(String(e.subagentType)), { model: 'claude-opus-5-5', agentId: `k${baslayan.length}` }) as never)
+  on('tool.call', () => ({ result: 'ok' }) as never)
+  on('ui.open', () => ({ value: { isPlaced: true } }) as never)
+  on('turn.complete', () => ({ text: '' }) as never)
+  on('model.complete', (_$: unknown, e: any) => (/SON KONTROL/.test(String(e.prompt)) && baslayan.push('ekip:danisman'), { value: { isAnswered: true, usage: {}, text: 'Tamam.\nKARAR: ONAY' } }) as never)
+  await $.session.start({ cwd: '/proje', surface: 'terminal', isInteractive: true } as never)
+  await $.agent.spawn({ prompt: 'Dashboard sayfasına C + a düzeni', subagentType: 'ekip:uygulayici' } as never)
+  await $.turn.complete({ agentId: 'k1', answer: '', durationMs: 300_000, isAborted: false, turnId: 't', reason: 'answer' } as never)
+  await new Promise(r => setTimeout(r, 120))
+  expect(baslayan.filter(x => x === 'ekip:danisman')).toEqual([])          // son kontrol başlamadı
+  expect(satirlar.some(x => /rapor yazmadan durdu/.test(x))).toBe(true)
+  // İşçi sürdürülür ve raporunu teslim eder: son kontrol şimdi başlar.
+  await $.tool.call({ tool: 'SubagentHandback', message: 'ÖZET: Dashboard düzeni uygulandı, testler geçti, 3 dosya değişti.', agentId: 'k1' } as never)
+  await $.turn.complete({ agentId: 'k1', answer: '', durationMs: 300_000, isAborted: false, turnId: 't2', reason: 'answer' } as never)
+  await new Promise(r => setTimeout(r, 120))
+  expect(baslayan.filter(x => x === 'ekip:danisman').length).toBe(1)
 })
