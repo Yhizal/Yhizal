@@ -3,7 +3,7 @@
 Modların (ekip, diff-disiplin, kota-cubugu) hangi Claude Code sürümüne kadar gözden geçirildiğinin kaydı.
 Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
 
-- **Son bakılan sürüm:** 2.1.337 (7 Aralık 2026 taraması). Kurulu komut satırı hâlâ 2.1.332; mod API tanımı 2.1.335 ile yazılmış.
+- **Son bakılan sürüm:** 2.1.346 (14 Aralık 2026 taraması). Kurulu komut satırı hâlâ 2.1.332; mod API tanımı 2.1.345 ile yazılmış.
 - **Superpowers:** 7.0.2 (3 Kasım 2026), en güncel
 - **Diğer eklentiler:** design 1.2.0, cowork-plugin-management 0.2.2 (claude.ai'den eşitleniyor, kendiliğinden güncellenir); next-steps@claude-community 1.0.0
 - **Modların alt sınırı:** `engines["claude-code"] >= 2.1.287`
@@ -23,14 +23,37 @@ Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
   (hata olursa motor son `next` sonucunu kullanır, iki kez başlatmaz).
 - Bağlayıcı: Microsoft 365 (SharePoint) bağlı değil; AR-GE Portal SharePoint köprüsü işleri için aday
 - Depo uzak adresi taşınmış: push "moved to https://github.com/Yhizal/Yhizal.git" diyor; `origin` güncellenmeli mi Yusuf'a sorulacak.
-- Komut satırı 2.1.332'de kaldı (npm'de 2.1.337 var): `npm i -g @anthropic-ai/claude-code` Yusuf'un kararı. Güncellenene kadar
+- Komut satırı 2.1.332'de kaldı (npm'de 2.1.346 var): `npm i -g @anthropic-ai/claude-code` Yusuf'un kararı. Güncellenene kadar
   testler 2.1.332 motoruyla koşar; 2.1.333+ alanları (`promptCache` gibi) yalnız birim testle doğrulanır.
+- ekip: `$.model.complete` isteğinde `schema` alanı ile plan/strateji JSON'unu yapılı almak; şimdiki `jsonAl` + "yalnız JSON" yeniden sorma
+  yedek kalır. Sonuç alanının biçimi API tanımından okunup canlı motorda denenmeli (2.1.345 tanımında görüldü).
+- ekip: `$.model.complete` `from` (2.1.339) ile danışmanın ardışık çağrılarını (plan → yeniden sorma → son rapor) önbellekli önekten
+  sürdürmek; token tasarrufu sağlar ama danışman akışını değiştirir, Yusuf'la konuşulacak.
+- İzlenecek: modların kodu artık JIT'siz çalışıyor (2.1.339), ağır hesap yavaşlar. ekip 150 ms, diff-disiplin 120 ms sayaçla çiziyor;
+  arayüzde takılma görülürse aralıklar büyütülecek. Kurulu 2.1.332 motorunda ölçülemedi.
 - kota-cubugu: `promptCache.lastMissCauses` ile ıskalama nedenini motordan almak (şimdi tahmin: model değişti / süre doldu / düştü) (2.1.333)
 - ekip: `$.session.waitUntil` ile `claude -p` çıkışında son kontrolün bitmesini beklemek (2.1.333)
 - ekip: `$.state.set(..., { lasts: "transcript" })` ile tur/koşu durumunun resume, fork ve sıkıştırmadan sağ çıkması (2.1.333)
 - ekip: `$.ui.toast` `key`/`place` ile aynı ajanın bildirimlerini tek satırda yenilemek (2.1.333); panoda `overflowY="scroll"` ve çalışan `Progress` dönen imi (2.1.337)
 - ekip: `session.stop` olayında `source`/`via` (2.1.335) ile "kullanıcı mı durdurdu" ayrımı; durdurulan tur için otomatik devamı kesmek
 - ekip: iş akışında tek ajanı durdurma (2.1.333) "durdur" brifinde kullanılabilir mi, API'den bakılacak
+
+## 2.1.339 – 2.1.346 sonucu (14 Aralık 2026)
+- Kod değişikliği yapılmadı; mod sürümleri aynı (ekip 0.42.2, diff-disiplin 0.8.1, kota-cubugu 0.5.0).
+  Üç modda `claude plugin test .` 139/139 geçti (ekip 116, diff-disiplin 12, kota-cubugu 11), `claude plugin validate .` üçünde geçti (2.1.332 motoru).
+- Kod üzerinden denetlendi, değişiklik gerekmedi:
+  - `$.model.complete` yeni alanlar (`promptMessages`, `tools`, `from`; 2.1.339): ekip'in `{ model, system, prompt, maxTokens, timeoutMs, effort }`
+    isteği 2.1.345 tanımında aynen geçerli.
+  - Auto mod, beceri/komut/ajan kancalarının onayını yok sayıyor (2.1.345): modlar onay vermiyor (`tool.judge`/`tool.check` yok).
+  - Windows Bash ters eğik çizgi değişikliği ve çizgiyi ikileyen `PreToolUse` kancasının reddi (2.1.340–341): modlarda komut yeniden yazan kanca yok.
+  - `claude plugin validate` `bin/` notu (2.1.346): modlarda `bin/` yok.
+- Yusuf'a iyi gelenler (iş gerektirmez): zamanlanmış görevde alt ajanın bütün görevi üstlenmesi (2.1.345), Sonnet 5.5/Haiku 5.5'te auto mod retleri (2.1.341),
+  uykudan uyanınca alt ajan/iş akışı hatası (2.1.345), Monitor başlatan alt ajanın sonuçsuz bitmesi (2.1.346), mod kutularının uyarıları örtmesi (2.1.346),
+  PowerShell 5.1'de boruya verilen betiğin ilk komutunu yitirmesi (2.1.346), CRLF dosyada Grep (2.1.346), eklentilerin daha hızlı yüklenmesi (2.1.341).
+  Bunların hepsi kurulu 2.1.332 komut satırında YOK; masaüstü uygulamasının kendi motoru (API tanımı 2.1.345) daha yeni.
+- İzlenecek: yerel pazar klasöründen yüklenen eklentide düzenleme default/accept-edits modunda soruyor (2.1.339); modlar `CLAUDE_CODE_PLUGIN_DIRS`
+  ile yüklü, bu taramada soru çıkmadı. Accept-edits modu her `mv` için soruyor (2.1.340): ekip işçilerinde takılma olursa kayıtlara bakılacak.
+- Eklentiler değişmedi: superpowers 7.0.2, design 1.2.0, cowork 0.2.2, next-steps 1.0.0. Pazar yerleri tazelendi (4), güncellenecek eklenti yok.
 
 ## 2.1.333 – 2.1.337 sonucu (7 Aralık 2026)
 - kota-cubugu 0.5.0: önbellek geri sayımı motorun `promptCache` ölçümünü (gerçek bitiş anı ve 5dk/1sa süresi) kullanır;
