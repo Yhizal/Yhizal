@@ -126,3 +126,20 @@ test('bellek kategori başına son 40 işi tutar', () => {
   expect(b.test.length).toBe(40)
   expect(b.test[0].d).toBe(5)
 })
+
+import { SISTEM_KURALI } from './diff-disiplin.mjs'
+
+test('kural sistem istemine bir kez girer; ondan sonra düzeltme mesajına yeniden eklenmez, kapatınca çıkar', async ($, on) => {
+  ENGINE(on)
+  on('prompt.compose', () => ({ sections: [{ id: 'intro', text: 'giriş', scope: 'shared' }] }) as never)
+  const once: any = await $.prompt.submit({ text: 'main.c deki ADC okumasını düzelt' } as never)
+  expect(once.text).toMatch(/\[diff-disiplin\]/)                        // sistem istemi henüz kurulmadı: eski yol
+  const c1: any = await $.prompt.compose({ model: 'm', promptModel: 'm', surfaces: [], tools: [], outputStyle: null, traits: [] } as never)
+  expect(c1.sections.map((s: any) => s.id)).toEqual(['intro', SISTEM_KURALI.id])
+  expect(c1.sections[1].scope).toBe('session')
+  const sonra: any = await $.prompt.submit({ text: 'şu fonksiyonu güncelle' } as never)
+  expect(sonra.text).toBe('şu fonksiyonu güncelle')                       // mesaja eklenmedi
+  await $.command.run({ command: 'diffmod', args: '' } as never)
+  const c2: any = await $.prompt.compose({ model: 'm', promptModel: 'm', surfaces: [], tools: [], outputStyle: null, traits: [] } as never)
+  expect(c2.sections.map((s: any) => s.id)).toEqual(['intro'])
+})

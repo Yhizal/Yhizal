@@ -99,7 +99,7 @@ export function isKarti(is, durum) {
   }
   // diff-only satırı: durum hapı, sayaçlar, sağda komut.
   const ton = durum.acik ? "yesil" : "gri", ad = durum.acik ? "diff-only" : "diff kapalı", hw = durum.acik ? 62 : 70;
-  const parca = `${durum.prompt} prompt'a eklendi · ${durum.edit} edit`;
+  const parca = durum.sistemde ? `kural sistemde · ${durum.prompt} düzeltme isteği · ${durum.edit} edit` : `${durum.prompt} prompt'a eklendi · ${durum.edit} edit`;
   govde += `<g><rect x="0" y="${y0}" width="${hw}" height="18" rx="9" class="fl-${ton}" opacity=".16"/>
     <text x="${hw / 2}" y="${y0 + 13}" font-size="10.5" font-weight="600" text-anchor="middle" class="tx-${ton}">${ad}</text>
     <text x="${hw + 10}" y="${y0 + 13}" font-size="11.5" class="mut">${kacis(parca)}${durum.engel ? `<tspan class="tx-sari"> · ${durum.engel} Write engellendi</tspan>` : ""}</text>

@@ -15,9 +15,18 @@ const HOT = 80;
 const WARN_AT = [80, 95];
 const TICK_MS = 200;
 const IDLE_EVERY = 150; // boştayken ~30 sn'de bir geri sayımı tazele
+const TICK_RESIM_MS = 5000; // uygulama yüzeyi: çizim hareketsiz bir resim, 5 sn'de bir bakmak yeter
 let ticker;
 let busy = false;
 let ticks = 0;
+// Bellekteki kopyalar: sayaç her vuruşta motora sormasın (boştayken hiçbir çağrı yapılmaz).
+let limitAyna = [];
+let cacheAyna = null;
+let sonPc;          // motorun son önbellek ölçümü (session.measure)
+let sonImza = "";   // uygulama yüzeyinde son çizilen resmin içeriği
+let sonKart = { imza: "", kaynak: "" };
+const resimImza = now => JSON.stringify([kotaSatirlari(limitAyna, now), onbellekVerisi(cacheAyna, now)]);
+async function cacheYaz($, c) { cacheAyna = c; await $.state.set(CACHE, c); }
 
 export function dur(ms) {
   const m = Math.max(0, Math.round(ms / 60_000));
@@ -165,6 +174,7 @@ function pick(limits) {
 async function store($, rateLimits) {
   const limits = pick(rateLimits);
   if (!limits.length) return;
+  limitAyna = limits;
   await $.state.set(LIMITS, limits);
   const { value: warned = {} } = await $.state.get(WARNED);
   const next = { ...warned };
@@ -182,17 +192,31 @@ export function register(on) {
     const r = await next(e);
     ticker?.cancel?.();
     ticks = 0;
-    ticker = $.clock.every(TICK_MS, async () => {
-      ticks++;
-      const { value: limits = [] } = await $.state.get(LIMITS);
-      const hot = limits.some(l => l.percentUsed >= HOT);
-      const { value: c = null } = await $.state.get(CACHE);
-      const kalan = c?.son != null ? c.son + c.ttlMs - Date.now() : -1;
-      const yakin = kalan > -1000 && kalan < 120_000 ? ticks % 5 === 0 : false; // son 2 dk: saniyelik
-      if (!busy && !hot && !yakin && ticks % IDLE_EVERY) return;
+    // Yeniden yüklemede modül değişkenleri sıfırlanır; kopyalar saklanan değerlerden dolar.
+    try { limitAyna = (await $.state.get(LIMITS)).value ?? []; cacheAyna = (await $.state.get(CACHE)).value ?? null; } catch {}
+    const kare = async () => {
       const { value: f = 0 } = await $.state.get(FRAME);
       await $.state.set(FRAME, f + 1);
-    });
+    };
+    // Terminalde çubuk canlıdır (parıltı, nabız): 200 ms. Uygulama yüzeylerinde çizim bir resimdir ve yalnız
+    // görünen değer değişince değişir: 5 sn'de bir bakılır, resim aynıysa yeniden çizdirilmez.
+    const resim = e.surface && e.surface !== "terminal";
+    ticker = resim
+      ? $.clock.every(TICK_RESIM_MS, async () => {
+          const imza = resimImza(Date.now());
+          if (imza === sonImza) return;
+          sonImza = imza;
+          await kare();
+        })
+      : $.clock.every(TICK_MS, async () => {
+          ticks++;
+          const hot = limitAyna.some(l => l.percentUsed >= HOT);
+          const c = cacheAyna;
+          const kalan = c?.son != null ? c.son + c.ttlMs - Date.now() : -1;
+          const yakin = kalan > -1000 && kalan < 120_000 ? ticks % 5 === 0 : false; // son 2 dk: saniyelik
+          if (!busy && !hot && !yakin && ticks % IDLE_EVERY) return;
+          await kare();
+        });
     await $.command.register({ name: "kota", description: "Kota çubuğunu göster/gizle" });
     try {
       await store($, (await $.session.usage()).rateLimits);
@@ -203,10 +227,11 @@ export function register(on) {
   on("session.measure", async ($, e, next) => {
     if (e.changed.includes("rateLimits")) await store($, e.rateLimits);
     if (e.promptCache && e.changed.includes("promptCache")) {
+      sonPc = e.promptCache;
       try {
         const { value: c = null } = await $.state.get(CACHE);
         const d = cacheDuzelt(c, e.promptCache);
-        if (d !== c) await $.state.set(CACHE, d);
+        if (d !== c) await cacheYaz($, d);
       } catch {}
     }
     return next(e);
@@ -223,9 +248,9 @@ export function register(on) {
     if (!e.agentId && r?.usage) {
       const { value: c = null } = await $.state.get(CACHE);
       const { value: limits = [] } = await $.state.get(LIMITS);
-      let pc;
-      try { pc = (await $.session.usage())?.promptCache; } catch {}
-      await $.state.set(CACHE, cacheDuzelt(cacheGuncelle(c, r.usage, Date.now(), limits.length ? TTL.abonelik : TTL.api), pc));
+      // Motorun ölçümü session.measure ile zaten gelir; her adımda ayrıca sorulmaz (yalnız hiç gelmediyse bir kez).
+      if (sonPc === undefined) { try { sonPc = (await $.session.usage())?.promptCache ?? null; } catch { sonPc = null; } }
+      await cacheYaz($, cacheDuzelt(cacheGuncelle(c, r.usage, Date.now(), limits.length ? TTL.abonelik : TTL.api), sonPc ?? undefined));
     }
     return r;
   });
@@ -253,7 +278,10 @@ export function register(on) {
     if (Svg && e.surface !== "terminal" && (limits.length || ob)) {
       const satirlar = kotaSatirlari(limits, now);
       const alt = [...satirlar.map(r => r.ipucu), ...(ob ? [ob.sicak ? `${ob.ozet}, ${ob.kalan}` : `Önbellek soğuk, ${ob.yazi}`] : [])].join(" — ");
-      const kart = Svg({ key: "kota-cam", source: kotaKarti(satirlar, ob), alt });
+      // Aynı içerik için SVG metni yeniden üretilmez.
+      const imza = JSON.stringify([satirlar, ob]);
+      if (imza !== sonKart.imza) sonKart = { imza, kaynak: kotaKarti(satirlar, ob) };
+      const kart = Svg({ key: "kota-cam", source: sonKart.kaynak, alt });
       return below ? Box({ flexDirection: "column", children: [below, kart] }) : kart;
     }
     const wide = (e.props.bodyColumns ?? 80) >= 70;

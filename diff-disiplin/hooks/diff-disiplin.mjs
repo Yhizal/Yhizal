@@ -16,6 +16,13 @@ const SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
 const BAR_W = 24;
 const DEFAULT_ETA = 30_000;
 let ticker;
+// Bellekteki kopyalar: sayaç her vuruşta motora sormasın.
+let turAyna = null;
+let bellekAyna = {};
+let sonIsImza = "";
+let kuralSistemde = false; // kural sistem isteminde mi (prompt.compose çalıştıysa); değilse eski yol: prompt'a eklenir
+async function turYaz($, t) { turAyna = t; await $.state.set(TURN, t); }
+async function bellekYaz($, b) { bellekAyna = b; await $.state.set(BELLEK, b); }
 
 // ── İş belleği: her işin türü, süresi ve araç adımı saklanır; tahmin bunlardan gelir ──
 const ORNEK_MAX = 40;   // kategori başına son 40 iş
@@ -184,6 +191,13 @@ const RULE =
   "Edit aracıyla sadece değişen bloğu düzenle; cevabında yalnızca unified diff " +
   "(--- / +++ / @@) ve değişikliğin hangi fonksiyona/satıra girdiğini göster.";
 
+// Kural sistem isteminde bir kez durur: her düzeltme mesajına yeniden eklenmez (mesaj başına ~60 token ve
+// büyüyen geçmiş tasarrufu), anahtar kelime tutmayan düzeltme isteklerinde ve alt ajanlarda da geçerlidir.
+export const SISTEM_KURALI = { id: "diff-disiplin:kural", scope: "session", text:
+  "[diff-disiplin] Mevcut bir dosyada değişiklik yaparken dosyanın tamamını yeniden yazma: Edit aracıyla yalnız değişen " +
+  "bloğu düzenle. Böyle bir değişikliği anlatırken cevabında yalnız unified diff (--- / +++ / @@) ve değişikliğin hangi " +
+  "fonksiyona/satıra girdiğini göster. Kullanıcı açıkça \"sıfırdan\" ya da \"yeni dosya\" derse bu kural uygulanmaz." };
+
 export function shouldInject(text) {
   if (typeof text !== "string" || text.includes("[diff-disiplin]")) return false;
   return REVISION.test(text) && !FRESH.test(text);
@@ -193,17 +207,29 @@ export function register(on) {
   on("session.start", async ($, e, next) => {
     const r = await next(e);
     ticker?.cancel?.();
-    ticker = $.clock.every(120, async () => {
-      const { value: t = null } = await $.state.get(TURN);
-      if (!t) return;
+    try { turAyna = (await $.state.get(TURN)).value ?? null; } catch {}
+    const kare = async () => {
       const { value: f = 0 } = await $.state.get(FRAME);
       await $.state.set(FRAME, f + 1);
-    });
+    };
+    // Terminalde çubuk canlıdır (dönen işaret, parıltı): 120 ms. Uygulama yüzeylerinde çizim bir resimdir:
+    // saniyede bir bakılır, yüzde ya da kalan süre yazısı değişmediyse yeniden çizdirilmez. İş yokken hiçbir çağrı yok.
+    const resim = e.surface && e.surface !== "terminal";
+    ticker = resim
+      ? $.clock.every(1000, async () => {
+          if (!turAyna) return;
+          const imza = isKartiVerisi(turAyna, bellekAyna, { acik: true, prompt: 0, edit: 0, engel: 0 }).alt;
+          if (imza === sonIsImza) return;
+          sonIsImza = imza;
+          await kare();
+        })
+      : $.clock.every(120, async () => { if (turAyna) await kare(); });
     await $.command.register({ name: "diffmod", description: "Diff disiplinini aç/kapat" });
     await $.command.register({ name: "tahmin", description: "İş türü başına süre/adım istatistiklerini göster" });
     try {
       const kayit = await $.store.get("bellek");
-      if (kayit && typeof kayit === "object") await $.state.set(BELLEK, kayit);
+      if (kayit && typeof kayit === "object") await bellekYaz($, kayit);
+      else bellekAyna = (await $.state.get(BELLEK)).value ?? {};
     } catch {}
     return r;
   });
@@ -233,7 +259,16 @@ export function register(on) {
     if (!enabled || !shouldInject(e.text)) return next(e);
     const { value: n = 0 } = await $.state.get(INJECTED);
     await $.state.set(INJECTED, n + 1);
-    return next({ ...e, text: e.text + RULE });
+    // Kural sistem istemindeyse mesaja yeniden eklenmez; yalnız sayılır.
+    return kuralSistemde ? next(e) : next({ ...e, text: e.text + RULE });
+  });
+
+  on("prompt.compose", async ($, e, next) => {
+    const r = await next(e);
+    const { value: enabled = true } = await $.state.get(ENABLED);
+    if (!enabled || !Array.isArray(r?.sections)) { kuralSistemde = false; return r; }
+    kuralSistemde = true;
+    return { ...r, sections: [...r.sections.filter(s => s.id !== SISTEM_KURALI.id), SISTEM_KURALI] };
   });
 
   on("tool.call", { tool: "Write" }, async ($, e, next) => {
@@ -266,7 +301,8 @@ export function register(on) {
       // İş başındaki tahmin örneğe yazılır: t düzeltmesiz taban (sapma öğrenimi), c gösterilen tahmin (isabet ölçümü).
       const { value: b = {} } = await $.state.get(BELLEK);
       const tah = tahmin(b, kat);
-      await $.state.set(TURN, { startedAt: Date.now(), kat, adim: 0, t: Math.round(tah.taban), c: Math.round(tah.sure.ort) });
+      bellekAyna = b;
+      await turYaz($, { startedAt: Date.now(), kat, adim: 0, t: Math.round(tah.taban), c: Math.round(tah.sure.ort) });
       await $.state.set(KAT, "diger");
     }
     return next(e);
@@ -276,7 +312,7 @@ export function register(on) {
   on("tool.call", async ($, e, next) => {
     if (!e.agentId) {
       const { value: t = null } = await $.state.get(TURN);
-      if (t) await $.state.set(TURN, { ...t, adim: (t.adim ?? 0) + 1 });
+      if (t) await turYaz($, { ...t, adim: (t.adim ?? 0) + 1 });
     }
     return next(e);
   });
@@ -291,10 +327,10 @@ export function register(on) {
       let b = {};
       try { b = (await $.store.get("bellek")) ?? (await $.state.get(BELLEK)).value ?? {}; } catch { b = (await $.state.get(BELLEK)).value ?? {}; }
       const yeni = belleğeEkle(b, t.kat ?? "diger", { d: dur, s: t.adim ?? 0, z: Date.now(), ...(t.t ? { t: t.t, c: t.c } : {}) });
-      await $.state.set(BELLEK, yeni);
+      await bellekYaz($, yeni);
       await $.store.set("bellek", yeni);
     }
-    await $.state.set(TURN, null);
+    await turYaz($, null);
     await $.state.set(ALLOW_WRITE, false);
     if (dur >= TOAST_MS && !e.isAborted) $.ui.toast(`✔ diff-disiplin: tur bitti (${fmt(dur)})`);
     return r;
@@ -311,14 +347,14 @@ export function register(on) {
     const { value: blocked = 0 } = await $.state.get(BLOCKED);
     const { Box, Text, Svg } = $.ui.resolve(e);
     if (Svg && e.surface !== "terminal") {
-      const kart = Svg({ key: "diff-cam", ...isKartiVerisi(t, bellek, { acik: enabled, prompt: n, edit: edits, engel: blocked }) });
+      const kart = Svg({ key: "diff-cam", ...isKartiVerisi(t, bellek, { acik: enabled, prompt: n, edit: edits, engel: blocked, sistemde: kuralSistemde }) });
       return below ? Box({ flexDirection: "column", children: [below, kart] }) : kart;
     }
     const line = Box({
       flexDirection: "row", paddingX: 1,
       children: [
         Text({ color: enabled ? "green" : "gray", bold: true, children: enabled ? "◆ diff-only" : "◇ diff-only kapalı" }),
-        Text({ dimColor: true, children: `  ${n} prompt'a eklendi  ·  ${edits} edit` }),
+        Text({ dimColor: true, children: kuralSistemde ? `  kural sistemde  ·  ${n} düzeltme isteği  ·  ${edits} edit` : `  ${n} prompt'a eklendi  ·  ${edits} edit` }),
         ...(blocked ? [Text({ color: "yellow", children: `  ·  ${blocked} Write engellendi` })] : []),
         Text({ dimColor: true, children: "  ·  /diffmod" }),
       ],
