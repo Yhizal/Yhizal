@@ -68,7 +68,7 @@ export function onbellekVerisi(c, now) {
   const cd = cacheDurum(c, now);
   if (!cd) return null;
   const ozet = `isabet %${cd.isabet} · ıskalama ${cd.iska}${cd.iska && c.neden ? ` (${c.neden})` : ""}`;
-  if (!cd.sicak) return { sicak: false, yazi: `sonraki mesaj ${bin(cd.ctx)} token yeniden yazar`, ozet };
+  if (!cd.sicak) return { sicak: false, yazi: `sonraki mesaj ${bin(cd.ctx)} token yeniden yazar`, kisa: `${bin(cd.ctx)} yeniden yazılır`, ozet };
   const saniye = cd.kalan >= 120_000 ? Math.ceil(cd.kalan / 60_000) * 60 : Math.ceil(cd.kalan / 10_000) * 10;
   return {
     sicak: true, ton: cd.uyari ? "sari" : "yesil", ttl: cd.ttl,
