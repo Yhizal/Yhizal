@@ -8,7 +8,7 @@
 
 export const W = 600;
 const FONT = "'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif";
-const GOZ = { w: 184, ara: 24, h: 44 }; // üç göz: 3×184 + 2×24 = 600
+const GOZ = { w: 184, ara: 24, h: 31 }; // üç göz: 3×184 + 2×24 = 600
 
 // Çubuk ve yazı rengi: taban (iki zeminde de seçilir), açık ve koyu tema karşılıkları.
 export const TON = { yesil: "#22A559", sari: "#DB8B0B", kirmizi: "#E5484D", mor: "#8B5CF6", mavi: "#0EA5C4", gri: "#8A8A93" };
@@ -36,13 +36,13 @@ const BUYUK = s => String(s ?? "").toLocaleUpperCase("tr");
 // o: { etiket, ust?, deger, degerSinif, yan?: { yazi, sinif }, cubuk, ipucu? }
 function goz(i, o) {
   const x = i * (GOZ.w + GOZ.ara);
-  const dw = Math.round(String(o.deger ?? "").length * 9.6) + 7;
+  const dw = Math.round(String(o.deger ?? "").length * 7.7) + 6;
   return `<g>${o.ipucu ? `<title>${kacis(o.ipucu)}</title>` : ""}
-    <text x="${x}" y="10" font-size="10" font-weight="600" class="lbl">${kacis(BUYUK(o.etiket))}</text>
-    ${o.ust ? `<text x="${x + GOZ.w}" y="10" font-size="10.5" text-anchor="end" class="mut">${kacis(o.ust)}</text>` : ""}
-    <text x="${x}" y="31" font-size="17" font-weight="600" class="${o.degerSinif}">${kacis(o.deger)}</text>
-    ${o.yan?.yazi ? `<text x="${x + dw}" y="31" font-size="11.5" class="${o.yan.sinif ?? "mut"}">${kacis(o.yan.yazi)}</text>` : ""}
-    ${kapsul({ x, y: 38, w: GOZ.w, h: 4, ...o.cubuk })}</g>`;
+    <text x="${x}" y="8" font-size="9" font-weight="600" class="lbl">${kacis(BUYUK(o.etiket))}</text>
+    ${o.ust ? `<text x="${x + GOZ.w}" y="8" font-size="9.5" text-anchor="end" class="mut">${kacis(o.ust)}</text>` : ""}
+    <text x="${x}" y="22" font-size="13.5" font-weight="600" class="${o.degerSinif}">${kacis(o.deger)}</text>
+    ${o.yan?.yazi ? `<text x="${x + dw}" y="22" font-size="10.5" class="${o.yan.sinif ?? "mut"}">${kacis(o.yan.yazi)}</text>` : ""}
+    ${kapsul({ x, y: 27, w: GOZ.w, h: 3, ...o.cubuk })}</g>`;
 }
 
 // İnce düz çubuk: yol, dolgu; isteğe bağlı tahmin gölgesi (aynı tonun açığı) ve zaman imleci (ince çizgi).
@@ -57,7 +57,7 @@ export function kapsul(o) {
   if (fw > 0) s += `<rect x="${x}" y="${y}" width="${fw}" height="${h}" rx="${R}" class="fl-${ton}"/>`;
   if (o.imlec != null) {
     const cx = r1(x + Math.min(1, Math.max(0, o.imlec)) * w);
-    s += `<rect x="${cx - .75}" y="${y - 2.5}" width="1.5" height="${h + 5}" rx=".75" class="im"/>`;
+    s += `<rect x="${cx - .75}" y="${y - 2}" width="1.5" height="${h + 4}" rx=".75" class="im"/>`;
   }
   return s;
 }
@@ -87,22 +87,22 @@ export function kotaKarti(satirlar, onbellek = null) {
 // is: null | { oran, ton, yuzde, kalan, kalanTon, detay }
 // durum: { acik, prompt, edit, engel }
 export function isKarti(is, durum) {
-  let govde = "", y0 = 8; // üstteki kota bandından ayıran boşluk
+  let govde = "", y0 = 5; // üstteki kota bandından ayıran boşluk
   if (is) {
     govde += `<g>${is.ipucu ? `<title>${kacis(is.ipucu)}</title>` : ""}
-      <text x="0" y="${y0 + 10}" font-size="10" font-weight="600" class="lbl">TAHMİN</text>
-      <text x="56" y="${y0 + 10}" font-size="10.5" class="mut">${kacis(is.detay)}</text>
-      <text x="${W}" y="${y0 + 10}" font-size="11.5" text-anchor="end" class="tx-${is.kalanTon}">${kacis(is.kalan)}</text>
-      ${kapsul({ x: 0, y: y0 + 18, w: W - 44, h: 4, oran: is.oran, ton: is.ton })}
-      <text x="${W}" y="${y0 + 24}" font-size="12" font-weight="600" text-anchor="end" class="tx-${is.ton}">${is.yuzde}%</text></g>`;
-    y0 += 34;
+      <text x="0" y="${y0 + 8}" font-size="9" font-weight="600" class="lbl">TAHMİN</text>
+      <text x="50" y="${y0 + 8}" font-size="9.5" class="mut">${kacis(is.detay)}</text>
+      <text x="${W}" y="${y0 + 8}" font-size="10.5" text-anchor="end" class="tx-${is.kalanTon}">${kacis(is.kalan)}</text>
+      ${kapsul({ x: 0, y: y0 + 14, w: W - 38, h: 3, oran: is.oran, ton: is.ton })}
+      <text x="${W}" y="${y0 + 19}" font-size="10.5" font-weight="600" text-anchor="end" class="tx-${is.ton}">${is.yuzde}%</text></g>`;
+    y0 += 26;
   }
   // diff-only satırı: durum hapı, sayaçlar, sağda komut.
-  const ton = durum.acik ? "yesil" : "gri", ad = durum.acik ? "diff-only" : "diff kapalı", hw = durum.acik ? 62 : 70;
+  const ton = durum.acik ? "yesil" : "gri", ad = durum.acik ? "diff-only" : "diff kapalı", hw = durum.acik ? 54 : 62;
   const parca = durum.sistemde ? `kural sistemde · ${durum.prompt} düzeltme isteği · ${durum.edit} edit` : `${durum.prompt} prompt'a eklendi · ${durum.edit} edit`;
-  govde += `<g><rect x="0" y="${y0}" width="${hw}" height="18" rx="9" class="fl-${ton}" opacity=".16"/>
-    <text x="${hw / 2}" y="${y0 + 13}" font-size="10.5" font-weight="600" text-anchor="middle" class="tx-${ton}">${ad}</text>
-    <text x="${hw + 10}" y="${y0 + 13}" font-size="11.5" class="mut">${kacis(parca)}${durum.engel ? `<tspan class="tx-sari"> · ${durum.engel} Write engellendi</tspan>` : ""}</text>
-    <text x="${W}" y="${y0 + 13}" text-anchor="end" font-size="11" class="mut" font-family="ui-monospace,Consolas,monospace">/diffmod</text></g>`;
-  return kart(y0 + 20, govde);
+  govde += `<g><rect x="0" y="${y0}" width="${hw}" height="15" rx="7.5" class="fl-${ton}" opacity=".16"/>
+    <text x="${hw / 2}" y="${y0 + 11}" font-size="9.5" font-weight="600" text-anchor="middle" class="tx-${ton}">${ad}</text>
+    <text x="${hw + 8}" y="${y0 + 11}" font-size="10.5" class="mut">${kacis(parca)}${durum.engel ? `<tspan class="tx-sari"> · ${durum.engel} Write engellendi</tspan>` : ""}</text>
+    <text x="${W}" y="${y0 + 11}" text-anchor="end" font-size="10" class="mut" font-family="ui-monospace,Consolas,monospace">/diffmod</text></g>`;
+  return kart(y0 + 16, govde);
 }
