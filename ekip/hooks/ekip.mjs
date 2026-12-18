@@ -462,8 +462,11 @@ export function tasarimAraclari(liste) {
   const YASAK = /delete|remove|trash|purge|archive|share|branch|run_model|generate_image|video|audio/i;
   const figmaAraclari = ts.filter(n => figma.has(sunucu(n)) && IZINLI.test(arac(n)) && !YASAK.test(arac(n))).slice(0, 20);
   const design = ts.includes("DesignSync") ? ["DesignSync"] : [];
-  const ozet = [figmaAraclari.length ? `Figma (${figmaAraclari.length} araç: ${figmaAraclari.slice(0, 5).map(arac).join(", ")}${figmaAraclari.length > 5 ? "…" : ""})` : "", design.length ? "Claude Design (DesignSync)" : ""].filter(Boolean).join("; ");
-  return { araclar: [...figmaAraclari, ...design], ozet };
+  // Playwright MCP: yalnız gezinme, görüntü alma ve basit etkileşim; sayfada kod çalıştıran, dosya yükleyen, kurulum yapan araçlar verilmez.
+  const PW = /^browser_(navigate|navigate_back|take_screenshot|snapshot|resize|click|hover|wait_for|press_key|type|select_option|close|tabs|console_messages)$/;
+  const tarayici = ts.filter(n => /playwright/i.test(sunucu(n)) && PW.test(arac(n)));
+  const ozet = [figmaAraclari.length ? `Figma (${figmaAraclari.length} araç: ${figmaAraclari.slice(0, 5).map(arac).join(", ")}${figmaAraclari.length > 5 ? "…" : ""})` : "", design.length ? "Claude Design (DesignSync)" : "", tarayici.length ? "Playwright tarayıcı (ekran görüntüsü; yalnız localhost)" : ""].filter(Boolean).join("; ");
+  return { araclar: [...figmaAraclari, ...design, ...tarayici], ozet };
 }
 /** Metin tasarım/görsel iş mi (saf)? Tasarım üyesi (Skill + Artifact) ve plan ipucu buna bağlı. */
 // "/design" komut içinde YAZILAMAZ: uygulama, argümanında ikinci bir slash komutu olan komutu hiç göndermiyor ("A command
@@ -483,16 +486,22 @@ export const PROJE_BECERISI = "emelec-ui";
 export const PROJE_NOTU = `PROJE TASARIM KURALLARI: bağlamına projenin "emelec-ui" becerisi önceden yüklendi (göremiyorsan ve Skill aracın varsa "emelec-ui" becerisini bir kez çağır; o da yoksa .claude/skills/emelec-ui/SKILL.md dosyasını oku). Arayüz işinde ona uy: önce ekranın türünü belirle; renk, boşluk, yazı ve süre değerlerini yalnız projenin token dosyasından al; operatör ekranında renk yalnız anlam/alarm taşır; her ekranda tek hatırlanır öğe, gerisi sessiz.
 Öncelik sırası: (1) kullanıcının istekte belirttiği kısıtlar; (2) projenin mevcut arayüz dili; (3) emelec-ui kuralları; (4) frontend-design'ın estetik önerileri.
 Becerinin "plan onayı" ve "/design-loop" adımlarında kimseye soru sorma: planı kendin yaz, kararı raporda "tasarım kararı: …" satırıyla belirt. Ekran görüntüsü alabiliyorsan (tarayıcı aracı ya da Playwright betiği) al, becerideki listeyle eleştir ve en çok üç turda düzelt; alamıyorsan raporuna "görsel kontrol yapılmadı" yaz. Yeni paket kurma; gerekiyorsa "ARAÇ GEREKİR: <paket>" diye raporla.`;
+/** Kitin iki komutu (/design-loop, /design-variants): üye slash komutu yazamaz, adımları bağlamına beceri olarak yüklenir. */
+export const KOMUT_BECERILERI = ["design-loop", "design-variants"];
+export const KOMUT_NOTU = `GÖRSEL DÖNGÜ: bağlamına "design-loop" (ekranı görüp eleştir-düzelt) ve/veya "design-variants" (üç farklı yön) adımları yüklendi. Bir ekranı bitirmeden önce design-loop adımlarını kendin uygula: hedef, görevindeki ekran/route. Görev "seçenek / alternatif / üç yön" istiyorsa design-variants adımlarını uygula; yoksa onu yok say. Bu adımlardaki "bana sor / onay gelince / ben seçtikten sonra" yerlerinde durma: planı raporuna yaz ve devam et; design-variants'ta üç yönü deneme sayfasında (design-lab) bırak, asıl ekrana TAŞIMA ve hiçbirini silme: seçim kullanıcınındır, raporunda üç yönün artı/eksi tablosunu ve görüntü dosyalarının yolunu ver. Ekran görüntüsünü araç listende Playwright tarayıcı araçları varsa onlarla, yoksa projedeki Playwright ile betik yazarak al; yalnız localhost / 127.0.0.1, üretim adresine asla gitme. Dev sunucu kapalıysa kendin başlatma: "görsel kontrol yapılmadı: sunucu kapalı" diye raporla.`;
 /** Oturumun komut listesinden ($.command.list) önceden yüklenecek arayüz becerileri (saf). Eklenti kurulu değilse boş liste. */
 export function arayuzBecerileri(komutlar) {
   let genel = false, proje = false;
+  const komutlar_ = new Set();
   for (const k of Array.isArray(komutlar) ? komutlar : []) {
     const ad = String(k?.name ?? "").replace(/^\//, "").toLowerCase();
     const eklenti = String(k?.plugin ?? "").split("@")[0].toLowerCase();
     if (ad === ARAYUZ_BECERISI || (ad === "frontend-design" && eklenti === "frontend-design")) genel = true;
     if (ad === PROJE_BECERISI && !eklenti) proje = true; // projenin ya da kullanıcının kendi becerisi (eklentiden gelen aynı ad sayılmaz)
+    if (KOMUT_BECERILERI.includes(ad) && !eklenti) komutlar_.add(ad);
   }
-  return [...(genel ? [ARAYUZ_BECERISI] : []), ...(proje ? [PROJE_BECERISI] : [])];
+  // Görsel döngü komutları yalnız proje becerisiyle birlikte yüklenir (kuralları ondan alırlar).
+  return [...(genel ? [ARAYUZ_BECERISI] : []), ...(proje ? [PROJE_BECERISI, ...KOMUT_BECERILERI.filter(k => komutlar_.has(k))] : [])];
 }
 // Ekran arayüzünün açık işaretleri. "tasarım", "ekran", "pano/panel", "pencere", "form" tek başına işaret DEĞİL: donanım
 // dünyasında devre/PCB/filtre tasarımı, kablo ekranı (metalik ekran), elektrik panosu, pencere fonksiyonu, dalga formu demek.
@@ -515,7 +524,7 @@ export function arayuzUyesiMi(ad, tanim) {
 export function becerili(tanim, beceriler) {
   const b = (Array.isArray(beceriler) ? beceriler : []).filter(Boolean);
   if (!b.length) return tanim;
-  const notlar = [...(b.includes(PROJE_BECERISI) ? [PROJE_NOTU] : []), ...(b.includes(ARAYUZ_BECERISI) || !b.includes(PROJE_BECERISI) ? [ARAYUZ_NOTU] : [])];
+  const notlar = [...(b.includes(PROJE_BECERISI) ? [PROJE_NOTU] : []), ...(b.some(x => KOMUT_BECERILERI.includes(x)) ? [KOMUT_NOTU] : []), ...(b.includes(ARAYUZ_BECERISI) || !b.includes(PROJE_BECERISI) ? [ARAYUZ_NOTU] : [])];
   return { ...tanim, skills: [...new Set([...(tanim.skills ?? []), ...b])], prompt: `${tanim.prompt ?? ""}\n\n${notlar.join("\n\n")}` };
 }
 export function planDogrula(j) {

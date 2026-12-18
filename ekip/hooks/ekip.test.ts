@@ -1616,3 +1616,22 @@ test('proje tasarım becerisi (emelec-ui): varsa arayüz üyesine frontend-desig
   expect(tek.prompt.endsWith(PROJE_NOTU)).toBe(true)
   expect(tek.prompt).not.toContain(ARAYUZ_NOTU)
 })
+
+import { KOMUT_BECERILERI, KOMUT_NOTU } from './ekip.mjs'
+
+test('görsel döngü: design-loop/design-variants ve Playwright araçları tasarım üyesine verilir', () => {
+  const EM = { name: 'emelec-ui', source: 'user' }
+  const DL = { name: 'design-loop', source: 'user' }
+  const DV = { name: '/design-variants', source: 'user' }
+  expect(arayuzBecerileri([EM, DL, DV])).toEqual([PROJE_BECERISI, ...KOMUT_BECERILERI])
+  expect(arayuzBecerileri([DL, DV])).toEqual([])                       // proje becerisi yoksa komutlar tek başına yüklenmez
+  expect(arayuzBecerileri([EM, { name: 'design-loop', source: 'plugin', plugin: 'x' }])).toEqual([PROJE_BECERISI])
+  const b: any = becerili({ name: 'tasarimci', prompt: 'p' }, [PROJE_BECERISI, 'design-loop'])
+  expect(b.skills).toEqual([PROJE_BECERISI, 'design-loop'])
+  expect(b.prompt).toContain(KOMUT_NOTU)
+  expect(becerili({ name: 't', prompt: 'p' }, [PROJE_BECERISI]).prompt).not.toContain(KOMUT_NOTU)
+  const P = 'mcp__playwright__'
+  const t = tasarimAraclari([{ name: 'Read' }, { name: P + 'browser_navigate' }, { name: P + 'browser_take_screenshot' }, { name: P + 'browser_evaluate' }, { name: P + 'browser_file_upload' }, { name: P + 'browser_install' }])
+  expect(t.araclar).toEqual([P + 'browser_navigate', P + 'browser_take_screenshot'])   // kod çalıştıran, dosya yükleyen, kuran araç yok
+  expect(t.ozet).toContain('Playwright')
+})
