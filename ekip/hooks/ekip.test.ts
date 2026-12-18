@@ -1498,7 +1498,7 @@ test('motor beceri alanını geri çevirirse üye becerisiz kaydedilir ve nedeni
   await $.session.start({ cwd: '/proje', surface: 'terminal', isInteractive: true } as never)
   expect(kayit.map(k => k.name)).toEqual(expect.arrayContaining(['danisman', 'tasarimci', 'arayuz-gelistirici', 'hizli-isci', 'hafif-isci']))
   expect(sonKayit(kayit, 'tasarimci').prompt).toBe(ROLLER.tasarimci.prompt)
-  expect(toasts.filter(t => /frontend-design becerisi olmadan kaydedildi/.test(t)).length).toBe(2)
+  expect(toasts.filter(t => /tasarım becerisi olmadan kaydedildi/.test(t)).length).toBe(2)
   expect(toasts.some(t => /kaydedilemedi/.test(t))).toBe(false)
 })
 
@@ -1597,4 +1597,22 @@ test('rapor yazmadan duran tursuz işçi bitti sayılmaz; yarım iş üzerinde s
   await $.turn.complete({ agentId: 'k1', answer: '', durationMs: 300_000, isAborted: false, turnId: 't2', reason: 'answer' } as never)
   await new Promise(r => setTimeout(r, 120))
   expect(baslayan.filter(x => x === 'ekip:danisman').length).toBe(1)
+})
+
+import { PROJE_BECERISI, PROJE_NOTU } from './ekip.mjs'
+
+test('proje tasarım becerisi (emelec-ui): varsa arayüz üyesine frontend-design ile birlikte yüklenir', () => {
+  const FDK = { name: 'frontend-design:frontend-design', source: 'plugin', plugin: 'frontend-design' }
+  const EM = { name: 'emelec-ui', source: 'project' }
+  expect(arayuzBecerileri([FDK, EM])).toEqual([ARAYUZ_BECERISI, PROJE_BECERISI])
+  expect(arayuzBecerileri([EM])).toEqual([PROJE_BECERISI])                                  // frontend-design kurulu değilken de
+  expect(arayuzBecerileri([{ name: 'emelec-ui', source: 'plugin', plugin: 'baskasi' }])).toEqual([])   // eklentiden gelen aynı ad sayılmaz
+  const yalin = { name: 'tasarimci', prompt: 'Sen tasarımcısın.' }
+  const iki: any = becerili(yalin, [ARAYUZ_BECERISI, PROJE_BECERISI])
+  expect(iki.skills).toEqual([ARAYUZ_BECERISI, PROJE_BECERISI])
+  expect(iki.prompt).toContain(PROJE_NOTU)
+  expect(iki.prompt.endsWith(ARAYUZ_NOTU)).toBe(true)
+  const tek: any = becerili(yalin, [PROJE_BECERISI])
+  expect(tek.prompt.endsWith(PROJE_NOTU)).toBe(true)
+  expect(tek.prompt).not.toContain(ARAYUZ_NOTU)
 })

@@ -477,14 +477,22 @@ export const ARAYUZ_NOTU = `ARAYÜZ BECERİSİ: bağlamına "frontend-design" y�
 Yönergede "müşteriye danış / onay al" geçen yerde kimseye soru sorma: en makul kararı kendin ver, raporunda "tasarım kararı: …" diye tek satırla belirt.
 Öncelik sırası: (1) kullanıcının istekte belirttiği yöntem, tema ve kısıtlar; (2) projenin mevcut arayüz dili ve renkleri; (3) yönergenin estetik önerileri.
 İzleme/ölçüm ekranında okunaklılık ve alarm–uyarı–normal renk anlamlarının tutarlılığı süsten önce gelir. Görevinde arayüz işi yoksa bu yönergeyi yok say.`;
+/** Projenin kendi tasarım kuralları (.claude/skills/emelec-ui): ekran türü, token dosyası, operatör ekranı (ISA-101),
+ *  hareket ve "tek cesur öğe" kuralları. Varsa arayüz üyelerine frontend-design ile birlikte önceden yüklenir. */
+export const PROJE_BECERISI = "emelec-ui";
+export const PROJE_NOTU = `PROJE TASARIM KURALLARI: bağlamına projenin "emelec-ui" becerisi önceden yüklendi (göremiyorsan ve Skill aracın varsa "emelec-ui" becerisini bir kez çağır; o da yoksa .claude/skills/emelec-ui/SKILL.md dosyasını oku). Arayüz işinde ona uy: önce ekranın türünü belirle; renk, boşluk, yazı ve süre değerlerini yalnız projenin token dosyasından al; operatör ekranında renk yalnız anlam/alarm taşır; her ekranda tek hatırlanır öğe, gerisi sessiz.
+Öncelik sırası: (1) kullanıcının istekte belirttiği kısıtlar; (2) projenin mevcut arayüz dili; (3) emelec-ui kuralları; (4) frontend-design'ın estetik önerileri.
+Becerinin "plan onayı" ve "/design-loop" adımlarında kimseye soru sorma: planı kendin yaz, kararı raporda "tasarım kararı: …" satırıyla belirt. Ekran görüntüsü alabiliyorsan (tarayıcı aracı ya da Playwright betiği) al, becerideki listeyle eleştir ve en çok üç turda düzelt; alamıyorsan raporuna "görsel kontrol yapılmadı" yaz. Yeni paket kurma; gerekiyorsa "ARAÇ GEREKİR: <paket>" diye raporla.`;
 /** Oturumun komut listesinden ($.command.list) önceden yüklenecek arayüz becerileri (saf). Eklenti kurulu değilse boş liste. */
 export function arayuzBecerileri(komutlar) {
+  let genel = false, proje = false;
   for (const k of Array.isArray(komutlar) ? komutlar : []) {
     const ad = String(k?.name ?? "").replace(/^\//, "").toLowerCase();
     const eklenti = String(k?.plugin ?? "").split("@")[0].toLowerCase();
-    if (ad === ARAYUZ_BECERISI || (ad === "frontend-design" && eklenti === "frontend-design")) return [ARAYUZ_BECERISI];
+    if (ad === ARAYUZ_BECERISI || (ad === "frontend-design" && eklenti === "frontend-design")) genel = true;
+    if (ad === PROJE_BECERISI && !eklenti) proje = true; // projenin ya da kullanıcının kendi becerisi (eklentiden gelen aynı ad sayılmaz)
   }
-  return [];
+  return [...(genel ? [ARAYUZ_BECERISI] : []), ...(proje ? [PROJE_BECERISI] : [])];
 }
 // Ekran arayüzünün açık işaretleri. "tasarım", "ekran", "pano/panel", "pencere", "form" tek başına işaret DEĞİL: donanım
 // dünyasında devre/PCB/filtre tasarımı, kablo ekranı (metalik ekran), elektrik panosu, pencere fonksiyonu, dalga formu demek.
@@ -507,7 +515,8 @@ export function arayuzUyesiMi(ad, tanim) {
 export function becerili(tanim, beceriler) {
   const b = (Array.isArray(beceriler) ? beceriler : []).filter(Boolean);
   if (!b.length) return tanim;
-  return { ...tanim, skills: [...new Set([...(tanim.skills ?? []), ...b])], prompt: `${tanim.prompt ?? ""}\n\n${ARAYUZ_NOTU}` };
+  const notlar = [...(b.includes(PROJE_BECERISI) ? [PROJE_NOTU] : []), ...(b.includes(ARAYUZ_BECERISI) || !b.includes(PROJE_BECERISI) ? [ARAYUZ_NOTU] : [])];
+  return { ...tanim, skills: [...new Set([...(tanim.skills ?? []), ...b])], prompt: `${tanim.prompt ?? ""}\n\n${notlar.join("\n\n")}` };
 }
 export function planDogrula(j) {
   if (!j || !Array.isArray(j.uyeler)) return null;
@@ -732,13 +741,13 @@ async function yukle($, ad, duyur = false) {
       // Motor beceri alanını geri çevirirse üye becerisiz kaydedilir: ekip eksik üyeyle kalmaz, neden de görünür.
       let hata = err;
       if (tanim !== yalin) {
-        try { await $.agent.register(yalin); hata = null; $.ui.toast(`ekip: ${u} frontend-design becerisi olmadan kaydedildi (${String(err).slice(0, 60)})`); } catch (err2) { hata = err2; }
+        try { await $.agent.register(yalin); hata = null; $.ui.toast(`ekip: ${u} tasarım becerisi olmadan kaydedildi (${String(err).slice(0, 60)})`); } catch (err2) { hata = err2; }
       }
       if (hata) $.ui.toast(`ekip: ${u} kaydedilemedi (${String(hata).slice(0, 60)})`);
     }
   }
   beceriEksik = arayuzcular.length > 0 && !beceriler.length;
-  if (duyur && bagli.length) akisEkle("danisman", `frontend-design becerisi yüklendi: ${bagli.join(", ")}`, "danışman");
+  if (duyur && bagli.length) akisEkle("danisman", `tasarım becerisi yüklendi (${beceriler.map(x => x.split(":")[0]).join(" + ")}): ${bagli.join(", ")}`, "danışman");
   await $.state.set(AKTIF, ekip.ad);
   return ekip;
 }
