@@ -1623,7 +1623,8 @@ test('görsel döngü: design-loop/design-variants ve Playwright araçları tasa
   const EM = { name: 'emelec-ui', source: 'user' }
   const DL = { name: 'design-loop', source: 'user' }
   const DV = { name: '/design-variants', source: 'user' }
-  expect(arayuzBecerileri([EM, DL, DV])).toEqual([PROJE_BECERISI, ...KOMUT_BECERILERI])
+  const DR = { name: 'design-rev', source: 'user' }
+  expect(arayuzBecerileri([EM, DL, DV, DR])).toEqual([PROJE_BECERISI, ...KOMUT_BECERILERI])
   expect(arayuzBecerileri([DL, DV])).toEqual([])                       // proje becerisi yoksa komutlar tek başına yüklenmez
   expect(arayuzBecerileri([EM, { name: 'design-loop', source: 'plugin', plugin: 'x' }])).toEqual([PROJE_BECERISI])
   const b: any = becerili({ name: 'tasarimci', prompt: 'p' }, [PROJE_BECERISI, 'design-loop'])
