@@ -3,7 +3,7 @@
 Modların (ekip, diff-disiplin, kota-cubugu) hangi Claude Code sürümüne kadar gözden geçirildiğinin kaydı.
 Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
 
-- **Son bakılan sürüm:** 2.1.346 (14 Aralık 2026 taraması). Kurulu komut satırı hâlâ 2.1.332; mod API tanımı 2.1.345 ile yazılmış.
+- **Son bakılan sürüm:** 2.1.353 (21 Aralık 2026 taraması). Kurulu komut satırı 2.1.346 (npm'de 2.1.353); mod API tanımı 2.1.353 ile yazılmış.
 - **Superpowers:** 7.0.2 (3 Kasım 2026), en güncel
 - **Diğer eklentiler:** design 1.2.0, cowork-plugin-management 0.2.2 (claude.ai'den eşitleniyor, kendiliğinden güncellenir); next-steps@claude-community 1.0.0
 - **Modların alt sınırı:** `engines["claude-code"] >= 2.1.287`
@@ -15,7 +15,8 @@ Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
 - Eklenti pazar yerleri: `claude plugin marketplace update` sonra `claude plugin list`
 
 ## Bekleyen fırsatlar (henüz uygulanmadı)
-- `$.agent.limits()` ile eşzamanlı ajan sayısını plana yansıtmak (2.1.321–331)
+- `$.agent.limits()` ile eşzamanlı ajan sayısını plana yansıtmak (2.1.321–331). 2.1.349'da varsayılan üst sınır 20'den 64'e çıktı
+  (4 GB ve altı bellekte 32); ekip sabit bir sayı varsayıyorsa bu uçtan okumak daha doğru olur.
 - `$.agent.list()` `idle`/`waiting` durumlarıyla takılı ajan tespiti (2.1.289); şimdiki 8 dk sessizlik tahmini yerine
 - Agent aracında `effort` parametresi: işçilere kademeye göre efor (2.1.292)
 - `tool.call` (ekip proje sınırı) kancası hata verirse açık kalıyor (fail-open, bilinçli). Kapalı kalması için
@@ -23,20 +24,45 @@ Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
   (hata olursa motor son `next` sonucunu kullanır, iki kez başlatmaz).
 - Bağlayıcı: Microsoft 365 (SharePoint) bağlı değil; AR-GE Portal SharePoint köprüsü işleri için aday
 - Depo uzak adresi taşınmış: push "moved to https://github.com/Yhizal/Yhizal.git" diyor; `origin` güncellenmeli mi Yusuf'a sorulacak.
-- Komut satırı 2.1.332'de kaldı (npm'de 2.1.346 var): `npm i -g @anthropic-ai/claude-code` Yusuf'un kararı. Güncellenene kadar
-  testler 2.1.332 motoruyla koşar; 2.1.333+ alanları (`promptCache` gibi) yalnız birim testle doğrulanır.
+- Komut satırı 2.1.346 (npm'de 2.1.353 var): `npm i -g @anthropic-ai/claude-code` Yusuf'un kararı. Testler 2.1.346 motoruyla koşar;
+  2.1.347+ davranışları yalnız sürüm notundan okunur.
 - ekip: `$.model.complete` isteğinde `schema` alanı ile plan/strateji JSON'unu yapılı almak; şimdiki `jsonAl` + "yalnız JSON" yeniden sorma
   yedek kalır. Sonuç alanının biçimi API tanımından okunup canlı motorda denenmeli (2.1.345 tanımında görüldü).
 - ekip: `$.model.complete` `from` (2.1.339) ile danışmanın ardışık çağrılarını (plan → yeniden sorma → son rapor) önbellekli önekten
   sürdürmek; token tasarrufu sağlar ama danışman akışını değiştirir, Yusuf'la konuşulacak.
 - İzlenecek: modların kodu artık JIT'siz çalışıyor (2.1.339), ağır hesap yavaşlar. ekip 150 ms, diff-disiplin 120 ms sayaçla çiziyor;
   arayüzde takılma görülürse aralıklar büyütülecek. Kurulu 2.1.332 motorunda ölçülemedi.
-- kota-cubugu: `promptCache.lastMissCauses` ile ıskalama nedenini motordan almak (şimdi tahmin: model değişti / süre doldu / düştü) (2.1.333)
 - ekip: `$.session.waitUntil` ile `claude -p` çıkışında son kontrolün bitmesini beklemek (2.1.333)
 - ekip: `$.state.set(..., { lasts: "transcript" })` ile tur/koşu durumunun resume, fork ve sıkıştırmadan sağ çıkması (2.1.333)
 - ekip: `$.ui.toast` `key`/`place` ile aynı ajanın bildirimlerini tek satırda yenilemek (2.1.333); panoda `overflowY="scroll"` ve çalışan `Progress` dönen imi (2.1.337)
 - ekip: `session.stop` olayında `source`/`via` (2.1.335) ile "kullanıcı mı durdurdu" ayrımı; durdurulan tur için otomatik devamı kesmek
 - ekip: iş akışında tek ajanı durdurma (2.1.333) "durdur" brifinde kullanılabilir mi, API'den bakılacak
+
+## 2.1.347 – 2.1.353 sonucu (21 Aralık 2026)
+- kota-cubugu 0.6.3: ıskalama nedeni motorun `promptCache.lastMissCauses` alanından gelir (araçlar değişti, sistem istemi değişti, efor değişti,
+  sunucu kaynaklı...); alan yoksa ya da neden tanınmıyorsa eski tahmin kalır. `missNedeni` saf işlevi + testi. Canlı oturumda gözle doğrulanmadı.
+- Testler (2.1.346 motoru): `claude plugin test .` 143/143 geçti (ekip 118, diff-disiplin 13, kota-cubugu 12), `claude plugin validate .` üçünde geçti.
+- Kod üzerinden denetlendi, değişiklik gerekmedi:
+  - `ui.offer` artık istem önerisi üretilmeden önce de çalışıyor (2.1.348): üç modda `ui.offer` kancası yok.
+  - `$.mcp.call` `{ asApp: true }` ve `structuredContent` düzeltmesi (2.1.353), `$.config.set` tema düzeltmesi (2.1.353): modlar bu uçları kullanmıyor.
+  - Modların yükleme/yeniden yükleme satırları dökümde gösterilmiyor (2.1.347): iş gerektirmez, hata satırları yine görünür.
+  - Beceri/komutlarda `$N` tek hane (2.1.347): modlarda `commands/` dosyası yok.
+- Yusuf'a iyi gelenler (iş gerektirmez; kurulu 2.1.346'da YOK, masaüstü motorunda var): `claude plugin test` uzun raporda toplamı yitirmiyor (2.1.349),
+  Windows'ta `src/*.ts` desenli Glob/Grep ve daha hızlı arama (2.1.352), antivirüs kilidinde döküm kaybı (2.1.352), durdurulan Monitor/`npm run`
+  sonrası kalan süreçler (2.1.352), `/cost` danışman sonrası sahte ıskalama (2.1.347), alt ajanların `report*.md` yazamaması (2.1.347),
+  durdurulan arka plan işinin yeniden başlaması (2.1.348), iş akışı ajanlarının kota sıfırlanınca baştan başlaması (2.1.352).
+- İzlenecek:
+  - `MEMORY.md` artık "aynen uyulacak talimat" olarak sunulmuyor (2.1.348); kesin kurallar `CLAUDE.md`'de olmalı. Yayın izni, sürüm günlüğü gibi
+    bellekte duran kurallardan hangileri CLAUDE.md'ye taşınacak, Yusuf'un kararı.
+  - Auto mod artık `permissions.deny` / `autoMode.soft_deny` kurallarını modele gösteriyor (2.1.353), özyinelemeli silmeyi ask kuralı olsa da durduruyor (2.1.352),
+    Git Bash'te ev klasörünü silen `rm` reddediliyor (2.1.348): ekip işçilerinde ret artarsa kayıtlara bakılacak.
+  - Pazar yeri güncellemesi klasördeki itilmemiş değişiklikleri siliyordu, artık `~/.claude/plugins/.trash` altına taşıyor (2.1.348); modlar
+    `CLAUDE_CODE_PLUGIN_DIRS` ile ayrı klasörden yüklü, etkilenmez.
+  - `claude plugin list`: pazar yerinden kurulu eski kopyalar (ekip 0.7.0, diff-disiplin 0.6.0, kota-cubugu 0.4.0 @yusuf-mods) devre dışı duruyor;
+    kaldırılsın mı Yusuf'a sorulacak.
+- Yeni, eklenti/bağlayıcı tarafı: MCP sunucularından beceri genel kullanımda (2.1.353), MCP olay aboneliği beta (2.1.349), yerleşik "Claude Platform"
+  eklentisi (2.1.349, yalnız terminal). Kurulmadı/bağlanmadı.
+- Eklentiler değişmedi: superpowers 7.0.2, design 1.2.0, cowork 0.2.2, next-steps 1.0.0. Pazar yerleri tazelendi (4), güncellenecek eklenti yok.
 
 ## 2.1.339 – 2.1.346 sonucu (14 Aralık 2026)
 - Kod değişikliği yapılmadı; mod sürümleri aynı (ekip 0.42.2, diff-disiplin 0.8.1, kota-cubugu 0.5.0).

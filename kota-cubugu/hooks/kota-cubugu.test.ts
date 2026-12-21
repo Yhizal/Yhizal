@@ -99,6 +99,18 @@ test('önbellek: motorun ölçümü (promptCache) tahmini düzeltir; alan yoksa 
   expect(e.ttlMs).toBe(TTL.api); expect(e.son).toBe(c.son)
 })
 
+test('önbellek: ıskalama nedeni motorun bildirdiğinden gelir; ıskalama yoksa ya da neden tanınmıyorsa tahmin kalır', () => {
+  const c: any = cacheGuncelle(null, U(0, 40_000), 0, TTL.abonelik)
+  const pc = (lastMissCauses?: string[]) => ({ isWarm: true, ttl: '1h', lastMissCauses })
+  expect(cacheDuzelt(c, pc(['tools_changed']))).toBe(c)                // ıskalama sayılmadı: neden yazılmaz
+  const m: any = cacheGuncelle(c, U(0, 40_000), 1000, TTL.abonelik)    // okunan 0: ıskalama, tahmin "önbellek düştü"
+  expect(m.iska).toBe(1); expect(m.neden).toBe('önbellek düştü')
+  expect((cacheDuzelt(m, pc(['unknown', 'tools_changed'])) as any).neden).toBe('araçlar değişti')
+  expect((cacheDuzelt(m, pc(['ttl_expired_1h'])) as any).neden).toBe('süre doldu')
+  expect(cacheDuzelt(m, pc(['unknown']))).toBe(m)                      // tanınmayan: tahmin kalır
+  expect(cacheDuzelt(m, pc())).toBe(m)                                 // alan yok (eski motor)
+})
+
 test('cam kart: dönem sonu tahmini gölgesi ve dakika içinde değişmeyen SVG metni', () => {
   const lim = [{ kind: 'five_hour', percentUsed: 20, resetsAt: at(3 * H) }]
   const [r] = kotaSatirlari(lim, NOW)

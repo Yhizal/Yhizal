@@ -58,8 +58,24 @@ export function cacheGuncelle(c, u, now, ttlMs) {
 export function cacheDuzelt(c, pc) {
   if (!c || !pc) return c;
   const ttlMs = pc.ttl === "1h" ? TTL.abonelik : pc.ttl === "5m" ? TTL.api : c.ttlMs;
-  if (typeof pc.expiresAt !== "number" || !Number.isFinite(pc.expiresAt)) return ttlMs === c.ttlMs ? c : { ...c, ttlMs };
-  return { ...c, ttlMs, son: pc.expiresAt - ttlMs };
+  // Iskalama sayılmışsa nedeni motorun bildirdiği son ıskalama nedeninden al (`lastMissCauses`); yoksa tahmin kalır.
+  const neden = c.neden ? missNedeni(pc.lastMissCauses) ?? c.neden : c.neden;
+  const bitisVar = typeof pc.expiresAt === "number" && Number.isFinite(pc.expiresAt);
+  if (!bitisVar && ttlMs === c.ttlMs && neden === c.neden) return c;
+  return { ...c, ttlMs, ...(neden ? { neden } : {}), ...(bitisVar ? { son: pc.expiresAt - ttlMs } : {}) };
+}
+const MISS_NEDEN = {
+  model_changed: "model değişti", ttl_expired_5m: "süre doldu", ttl_expired_1h: "süre doldu",
+  system_prompt_changed: "sistem istemi değişti", tools_changed: "araçlar değişti", effort_changed: "efor değişti",
+  fast_mode_changed: "hızlı mod değişti", messages_rewritten: "konuşma yeniden yazıldı",
+  thinking_mode_changed: "düşünme ayarı değişti", thinking_display_changed: "düşünme ayarı değişti",
+  auto_mode_changed: "auto mod değişti", likely_server_side: "sunucu kaynaklı",
+};
+// Motorun neden listesinden tanınan ilkini Türkçe kısa söze çevirir; tanınan yoksa (ör. "unknown") null.
+export function missNedeni(nedenler) {
+  if (!Array.isArray(nedenler)) return null;
+  for (const n of nedenler) if (Object.hasOwn(MISS_NEDEN, n)) return MISS_NEDEN[n];
+  return null;
 }
 export function bin(n) {
   return n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
