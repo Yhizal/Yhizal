@@ -1373,14 +1373,14 @@ test('senaryo: ekip ajanının sınır dışı komutu çalışmadan reddedilir, 
 })
 
 import { yedegeGec, yedekteMi, YEDEK_DANISMAN } from './ekip.mjs'
-test('Fable kotası dolunca danışman Opus max effort', () => {
+test('Fable kotası dolunca danışman Opus medium effort', () => {
   expect(yedekteMi()).toBe(false)
   expect(spec('danisman').model).toBe('fable')
   yedegeGec()
   expect(yedekteMi()).toBe(true)
-  expect(YEDEK_DANISMAN).toEqual({ model: 'opus', effort: 'max' })
+  expect(YEDEK_DANISMAN).toEqual({ model: 'opus', effort: 'medium' })
   expect(spec('danisman').model).toBe('opus')
-  expect(spec('danisman').effort).toBe('max')
+  expect(spec('danisman').effort).toBe('medium')
   expect(yedekteMi(Date.now() + 61 * 60_000)).toBe(false)
 })
 

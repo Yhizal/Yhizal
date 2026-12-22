@@ -32,8 +32,9 @@ export const DANISMAN_ADAYLAR = ["fable", "claude-fable-5-2", "claude-fable-5-1"
 // Danışmanın eforu: güncel Fable'ın önerilen effort'u (profilden; siteden tazelenir). Profil her okunduğunda güncellenir.
 let danismanEfor = eforSec(MODEL_PROFILI_VARSAYILAN);
 export const danismanEforu = () => danismanEfor;
-// Fable kotası dolunca yönetimi en güncel Opus "max" effort'ta devralır; süre dolunca Fable yeniden denenir.
-export const YEDEK_DANISMAN = { model: "opus", effort: "max" };
+// Fable kotası dolunca yönetimi en güncel Opus "medium" effort'ta devralır; süre dolunca Fable yeniden denenir.
+// "max" kullanma: plan isteği 393 sn sürdü, çağrı tavanı 240 sn; medium 33-39 sn'de benzer planı verdi (Opus 5.6, 23.12.2026).
+export const YEDEK_DANISMAN = { model: "opus", effort: "medium" };
 const YEDEK_SURE = 60 * 60_000;
 let yedekBitis = 0;
 export const yedekteMi = (simdi = Date.now()) => simdi < yedekBitis;
@@ -833,7 +834,7 @@ function cark($) {
 }
 
 // Danışman çağrısı: en güncel Fable takma adı, olmazsa sabit sürüm, o da olmazsa Opus.
-// Fable kotası dolarsa iş durmaz: yönetim 1 saatliğine en güncel Opus'a (max effort) geçer.
+// Fable kotası dolarsa iş durmaz: yönetim 1 saatliğine en güncel Opus'a (YEDEK_DANISMAN) geçer.
 async function fable($, istek) {
   let son = { isAnswered: false, reason: "model yok" };
   const opusMax = async () => {
@@ -849,7 +850,7 @@ async function fable($, istek) {
   if (yedekteMi()) return opusMax();
   const devral = async () => {
     yedegeGec();
-    try { $.ui.toast("◆ Fable kotası doldu: yönetimi Opus (max effort) devraldı, iş sürüyor"); } catch {}
+    try { $.ui.toast(`◆ Fable kotası doldu: yönetimi Opus (${YEDEK_DANISMAN.effort} effort) devraldı, iş sürüyor`); } catch {}
     try { await $.agent.register(spec("danisman", await aktifEkip($))); } catch {}
     return opusMax();
   };
@@ -867,7 +868,7 @@ async function fable($, istek) {
   return opusMax();
 }
 export const kotaHatasi = r => r?.isAnswered === false && r.reason === "api-error" && (r.error === "rate_limit" || r.status === 429);
-const notu = r => (r.yedek ? { not: "Fable kotası doldu, yönetim Opus (max effort)" } : r.model && r.model !== DANISMAN_MODEL ? { not: `fable erişilemedi, ${r.model} kullanıldı` } : {});
+const notu = r => (r.yedek ? { not: `Fable kotası doldu, yönetim Opus (${YEDEK_DANISMAN.effort} effort)` } : r.model && r.model !== DANISMAN_MODEL ? { not: `fable erişilemedi, ${r.model} kullanıldı` } : {});
 
 async function sor($, soru) {
   const ekip = await aktifEkip($);
