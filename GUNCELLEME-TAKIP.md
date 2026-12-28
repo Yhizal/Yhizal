@@ -3,7 +3,7 @@
 Modların (ekip, diff-disiplin, kota-cubugu) hangi Claude Code sürümüne kadar gözden geçirildiğinin kaydı.
 Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
 
-- **Son bakılan sürüm:** 2.1.353 (21 Aralık 2026 taraması). Kurulu komut satırı 2.1.346 (npm'de 2.1.353); mod API tanımı 2.1.353 ile yazılmış.
+- **Son bakılan sürüm:** 2.1.358 (28 Aralık 2026 taraması). Kurulu komut satırı 2.1.356; mod API tanımı 2.1.358 ile yazılmış.
 - **Superpowers:** 7.0.2 (3 Kasım 2026), en güncel
 - **Diğer eklentiler:** design 1.2.0, cowork-plugin-management 0.2.2 (claude.ai'den eşitleniyor, kendiliğinden güncellenir); next-steps@claude-community 1.0.0
 - **Modların alt sınırı:** `engines["claude-code"] >= 2.1.287`
@@ -15,6 +15,12 @@ Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
 - Eklenti pazar yerleri: `claude plugin marketplace update` sonra `claude plugin list`
 
 ## Bekleyen fırsatlar (henüz uygulanmadı)
+- ekip, KARAR: danışman (Fable) eforu 24 Aralık'ta kendiliğinden `medium` → `high` oldu. Model izcisi overview sayfasındaki "Default effort"
+  satırını okuyor; o satır API varsayılanı (`high`), Claude Code'un Fable 5.2 varsayılanı ise `medium` (model-config belgesi). Eforun süreye ve
+  kotaya etkisi ölçülmedi. Seçenek: izcinin talimatını Claude Code varsayılanına yönlendirmek ya da `high`ı bilinçli tutmak.
+- ekip: `MODEL_PROFILI_VARSAYILAN` eskimiş (Opus/Sonnet 5.5; Fable $10/$50, güncel $8/$40). 28 Aralık'ta denendi, `ekip.test.ts` "sade mod"
+  testi sabit `Opus 5\.5` beklediği için kırıldı, geri alındı. Uygulanırken bu beklenti de güncellenmeli; tarih, siteden okunan profilden
+  (2026-12-24) yeni yazılmamalı, yoksa onu ezer. Canlı etkisi yok: saklanan profil 5.6 modellerini ve $8/$40'ı zaten içeriyor.
 - `$.agent.limits()` ile eşzamanlı ajan sayısını plana yansıtmak (2.1.321–331). 2.1.349'da varsayılan üst sınır 20'den 64'e çıktı
   (4 GB ve altı bellekte 32); ekip sabit bir sayı varsayıyorsa bu uçtan okumak daha doğru olur.
 - `$.agent.list()` `idle`/`waiting` durumlarıyla takılı ajan tespiti (2.1.289); şimdiki 8 dk sessizlik tahmini yerine
@@ -22,10 +28,8 @@ Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
 - `tool.call` (ekip proje sınırı) kancası hata verirse açık kalıyor (fail-open, bilinçli). Kapalı kalması için
   `.catch` ile ret eklemek güvenlik kararı: Yusuf'a sorulacak. `agent.offer`/`agent.spawn` için `.catch` gerekmez
   (hata olursa motor son `next` sonucunu kullanır, iki kez başlatmaz).
-- Bağlayıcı: Microsoft 365 (SharePoint) bağlı değil; AR-GE Portal SharePoint köprüsü işleri için aday
 - Depo uzak adresi taşınmış: push "moved to https://github.com/Yhizal/Yhizal.git" diyor; `origin` güncellenmeli mi Yusuf'a sorulacak.
-- Komut satırı 2.1.346 (npm'de 2.1.353 var): `npm i -g @anthropic-ai/claude-code` Yusuf'un kararı. Testler 2.1.346 motoruyla koşar;
-  2.1.347+ davranışları yalnız sürüm notundan okunur.
+- Komut satırı 2.1.356 (sürüm notlarında 2.1.358 var): `npm i -g @anthropic-ai/claude-code` Yusuf'un kararı, acil değil. Testler 2.1.356 motoruyla koşar.
 - ekip: `$.model.complete` isteğinde `schema` alanı ile plan/strateji JSON'unu yapılı almak; şimdiki `jsonAl` + "yalnız JSON" yeniden sorma
   yedek kalır. Sonuç alanının biçimi API tanımından okunup canlı motorda denenmeli (2.1.345 tanımında görüldü).
 - ekip: `$.model.complete` `from` (2.1.339) ile danışmanın ardışık çağrılarını (plan → yeniden sorma → son rapor) önbellekli önekten
@@ -37,6 +41,19 @@ Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
 - ekip: `$.ui.toast` `key`/`place` ile aynı ajanın bildirimlerini tek satırda yenilemek (2.1.333); panoda `overflowY="scroll"` ve çalışan `Progress` dönen imi (2.1.337)
 - ekip: `session.stop` olayında `source`/`via` (2.1.335) ile "kullanıcı mı durdurdu" ayrımı; durdurulan tur için otomatik devamı kesmek
 - ekip: iş akışında tek ajanı durdurma (2.1.333) "durdur" brifinde kullanılabilir mi, API'den bakılacak
+
+## 2.1.354 – 2.1.358 sonucu (28 Aralık 2026)
+- Kod değişikliği kalmadı; mod sürümleri aynı (ekip 0.44.2, diff-disiplin 0.10.1, kota-cubugu 0.6.3). Varsayılan model profili denendi, geri alındı
+  (yukarıda). 2.1.355–2.1.357 notlarında yalnız "hata düzeltmeleri" yazıyor.
+- Testler (2.1.356 motoru): `claude plugin test .` 143/143 geçti (ekip 118, diff-disiplin 13, kota-cubugu 12), `claude plugin validate .` üçünde geçti.
+- Kod üzerinden denetlendi, değişiklik gerekmedi:
+  - Opus 5.6 / Sonnet 5.6 varsayılan (2.1.354): ekip işçileri takma adla (`opus`, `sonnet`) başlatıyor, yeni modele kendiliğinden geçer.
+  - `SubagentStop` değişikliğinin geri alınması ve `mcp_tool` kancalarının yeniden denemesi (2.1.354): modlarda bu kancalar yok.
+- Yusuf'a iyi gelenler (iş gerektirmez): Windows'ta uzun Bash/PowerShell komutlarının reddi, göreli `Read` yasağında alt ajan Grep/Glob hatası,
+  `/usage` Stats'ın 2–3 kat fazla göstermesi, masaüstünde Bash kancası varken diff'in görünmemesi (hepsi 2.1.354);
+  Git Bash'te hedefi açık yazılmamış `rm`nin denetlenmesi (2.1.358, kurulu 2.1.356'da yok).
+- Bağlayıcılar: Microsoft 365 (SharePoint araçlarıyla) artık bağlı. Kayıtta Sentry, Grafana Cloud ve IronFlock (endüstriyel IoT) bağlı değil; bağlanmadı.
+- Eklentiler değişmedi: superpowers 7.0.2, design 1.2.0, cowork 0.2.2, next-steps 1.0.0. Pazar yerleri tazelendi (4), güncellenecek eklenti yok.
 
 ## 2.1.347 – 2.1.353 sonucu (21 Aralık 2026)
 - kota-cubugu 0.6.3: ıskalama nedeni motorun `promptCache.lastMissCauses` alanından gelir (araçlar değişti, sistem istemi değişti, efor değişti,
