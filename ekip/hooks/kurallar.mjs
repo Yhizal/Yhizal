@@ -53,6 +53,7 @@ Opus örnekleri: HAL kesme/DMA/zamanlama hatası; Altium kural/footprint değerl
 Haiku'ya ver: düşünme değil hacim gerektiren, çıktısı mekanik olarak doğrulanabilen iş — log/CSV/telemetri tarama ve sınıflandırma, dosya/TODO/uyarı envanteri, derleyici uyarılarını gruplayıp sayma, kayıt dosyalarından alan çıkarma, işçi çıktılarını tabloya dökme, yeniden adlandırma listesi. Kod mantığına dokunan hiçbir iş Haiku'ya verilmez.
 Sınır: iki ölçüt tereddütlüyse bir üst kademe (Haiku→Sonnet→Opus). "KARAR GEREKİR" ile dönen parça bir üst kademeye yeniden atanır, bir daha alt kademeye verilmez.
 Bölme: büyük iş = 1 çekirdek (Opus) + N hızlı (Sonnet). Hızlı iş çekirdeğin çıktısına bağlıysa "bagimli" ile çekirdeği bekler; bağımsızsa paralel. Aynı dosya iki üyeye verilmez; kaçınılmazsa dosya tek üyede, öbürü salt okur. Kod-inceleyici daima değişikliği yazandan farklı üyedir.
+Ekip büyüklüğü (danışmanın yetkisi): sayıyı iş belirler, sınır hedef değildir. Çoğu iş 2-4 işçiyle biter; 5'ten fazlası yalnız birbirini beklemeyen, dosyaları ayrı parçalar gerçekten varsa ve "buyukluk_gerekcesi" yazılarak. İş sürerken eksik uzmanlık ya da bağımsız yeni parça çıkarsa tur sonunda "yeni_uyeler" ile ekibe üye eklenir; mevcut üyenin yapabileceği iş için yeni üye açılmaz.
 
 ## 3. Yoğun iş
 Yoğun = şunlardan ≥2'si: ≥3 işçi; ≥2 tur planlanıyor; ≥5 dosya değişecek; ≥2 alan birden (firmware+web, backend+UI); bir Opus görevinin beklenen süresi >8 dk; alternatifler arasında seçim var.
@@ -83,8 +84,8 @@ Tasarruf: tetikleyici yoksa brif yok; "nasıl gidiyor" mesajı yasak; üye baş�
 Danışman her planda, tur değerlendirmesinde ve brifte kalan 5 saatlik hakkı ve haftalık tüketim temposunu (bu hızla dönem sonu tahmini) görür ve ekibin gücünü, hızını, verimini buna göre ayarlar:
 | Bütçe | Ne zaman | Ekip ayarı |
 |---|---|---|
-| bol | 5 saat <%30 ve haftalık tempo rahat | Kurallara göre serbest; gerekiyorsa Opus ağırlıklı, 3 tur |
-| normal | arada | Kurallara göre; en fazla 5 işçi, 3 tur |
+| bol | 5 saat <%30 ve haftalık tempo rahat | Kurallara göre serbest; en fazla 10 işçi; gerekiyorsa Opus ağırlıklı |
+| normal | arada | Kurallara göre; en fazla 8 işçi |
 | tasarruf | 5 saat ≥%70, haftalık ≥%75 ya da bu hızla dönem sonu >%100 | En fazla 3 işçi, 2 tur; Opus yalnız tek çekirdek işte, gerisi Sonnet; mekanik iş Haiku'ya; brif az ve öz |
 | kritik | 5 saat ≥%90, haftalık ≥%90 ya da 5 saatlik hak sıfırlanmadan biter | En fazla 2 işçi, 1 tur; yalnız Sonnet ve Haiku (mümkün olan her iş Haiku'ya); ara brif yok; işi küçült, kalanı açık uç yaz |
 Bütçe kodla da uygulanır: sınırı aşan üye ve Opus ataması planda kırpılır. Danışmanın kendisi her bütçede Fable'dır.
@@ -235,8 +236,8 @@ export function brifDogrula(j, kosanUyeler) {
 // ── Kota bütçesi (§7): 5 saatlik ve haftalık pencereden seviye; seviyeye göre ekip ayarı ──
 const PENCERE = { five_hour: 5 * 3_600_000, seven_day: 7 * 86_400_000 };
 export const BUTCE_AYAR = {
-  bol: { maxUye: 5, maxTur: 6, opusMax: 5, brifMaxTur: 6, sonKontrol: "tam" },
-  normal: { maxUye: 5, maxTur: 6, opusMax: 5, brifMaxTur: 6, sonKontrol: "tam" },
+  bol: { maxUye: 10, maxTur: 6, opusMax: 5, brifMaxTur: 6, sonKontrol: "tam" },
+  normal: { maxUye: 8, maxTur: 6, opusMax: 5, brifMaxTur: 6, sonKontrol: "tam" },
   tasarruf: { maxUye: 3, maxTur: 4, opusMax: 1, brifMaxTur: 3, sonKontrol: "tam" },
   kritik: { maxUye: 2, maxTur: 1, opusMax: 0, brifMaxTur: 0, sonKontrol: "hafif" },
 };

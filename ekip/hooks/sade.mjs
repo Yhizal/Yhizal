@@ -195,8 +195,9 @@ export function sadeSvg(m) {
   let y = dy + dh + 22;
   let akisSema = "";
   const dugumler = [...satirlar.map(u => ({ ad: u.ad, durum: u.durum, ikon: ikonSec(u) })), ...bekleyen.map(ad => ({ ad, durum: "bekliyor", ikon: ikonSec({ ad, durum: "bekliyor" }) }))].slice(0, 6);
+  const ajanSay = satirlar.length + bekleyen.length; // şemaya 6 düğüm sığar; kalanlar başlıkta sayılır, listede tam görünür
   if (dugumler.length) {
-    akisSema = `<text x="${PAD}" y="${y + 4}" font-size="13" font-weight="650" class="ink">İş akışı</text>`;
+    akisSema = `<text x="${PAD}" y="${y + 4}" font-size="13" font-weight="650" class="ink">İş akışı${ajanSay > dugumler.length ? `<tspan class="mut" font-weight="400" font-size="12">  ·  +${ajanSay - dugumler.length} ajan daha</tspan>` : ""}</text>`;
     const yay = 6 + Math.min(dugumler.length, 6) * 8, cy = y + 16 + yay + 18;
     const x0 = PAD + 22, x1 = SW - PAD - 38, adim = dugumler.length > 1 ? (x1 - (x0 + 96)) / (dugumler.length - 1) : 0;
     akisSema += ikonDaire(x0, cy, "yildiz", mesgul ? "calisiyor" : "bitti", 15, anim && mesgul)

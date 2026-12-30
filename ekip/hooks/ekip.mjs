@@ -43,11 +43,11 @@ const MAX_TUR = 8; // güvenlik tavanı; asıl sınır ilerleme: iki tur üst ü
 export const DEVAM_MAX = 2;        // yarıda kalan işçi en fazla bu kadar kez kaldığı yerden sürdürülür
 export const SORU_MAX = 2;         // iş başına kullanıcıya en fazla bu kadar kritik soru
 const SORU_BEKLE_MS = 10 * 60_000; // cevap gelmezse önerilen seçenekle devam
-const MAX_UYE = 5;
+const MAX_UYE = BUTCE_AYAR.bol.maxUye; // tavan; o anki kota sınırı butceUygula'da, sayıyı danışman seçer
 // Skill ve Artifact yalnız tasarım üyeleri içindir (/design becerileri ve tasarım sayfası); salt-okur/hafif üyelere verilmez.
 const ARAC_IZINLI = ["Read", "Grep", "Glob", "Edit", "Write", "Bash", "WebFetch", "WebSearch", "Skill", "Artifact"];
 const SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
-const MAX_KOSU = 30;
+const MAX_KOSU = 60; // 10 üyelik ekipte ilk turların çıktısı son kontrolden önce düşmesin
 
 export const ROLLER = {
   danisman: {
@@ -572,7 +572,7 @@ export function planDogrula(j) {
   for (const u of uyeler) if (u.bagimli === u.name || !uyeler.some(x => x.name === u.bagimli)) u.bagimli = "";
   const dosyaSayisi = new Set(uyeler.flatMap(u => u.dosyalar)).size;
   const yogun = yogunMu({ yogunluk: j.yogunluk, uyeSayisi: uyeler.length, dosyaSayisi, maxSureDk: Math.max(0, ...uyeler.map(u => u.beklenenDk)), turPlani: Number(j.tur_plani) || 1 });
-  return { ad: tek(j.ad || "Fable ekibi", 40), amac: tek(j.amac || "", 120), uyeler, yogun, cakisma: dosyaCakismalari(uyeler), maddeler: maddeDurum };
+  return { ad: tek(j.ad || "Fable ekibi", 40), amac: tek(j.amac || "", 120), buyukluk: tek(j.buyukluk_gerekcesi || "", 160), uyeler, yogun, cakisma: dosyaCakismalari(uyeler), maddeler: maddeDurum };
 }
 export function atamalar(j, ekip) {
   if (!j || !Array.isArray(j.sonraki)) return [];
@@ -580,6 +580,14 @@ export function atamalar(j, ekip) {
     .map(a => ({ uye: adTemizle(a?.uye), gorev: tek(a?.gorev, 1500) + (a?.bitis_olcutu ? `\nBitiş ölçütü: ${tek(a.bitis_olcutu, 300)}` : ""), ...(a?.model ? { model: modelSec(a.model) } : {}) }))
     .filter(a => a.gorev && a.uye !== "danisman" && ekip.uyeler.includes(a.uye))
     .slice(0, MAX_UYE);
+}
+/** Danışmanın tur sonunda eklemek istediği üyeler (saf). Var olan ad, tavanı aşan ve dosyası çakışan üye atlanır; işi açık madde olarak kalır. */
+export function yeniUyeler(j, ekip, maddeler = []) {
+  const plan = planDogrula({ uyeler: j?.yeni_uyeler, maddeler });
+  if (!plan) return [];
+  const cakisan = new Set(plan.cakisma.map(c => c.b));
+  const yer = Math.max(0, MAX_UYE - ekip.uyeler.filter(u => u !== "danisman").length);
+  return plan.uyeler.filter(u => !ekip.uyeler.includes(u.name) && !ROLLER[u.name] && !cakisan.has(u.name)).slice(0, yer).map(u => ({ ...u, bagimli: "" }));
 }
 // ── İstek maddeleri: plan → işçi raporu (MADDE #n) → danışman değerlendirmesi; nihai raporda her maddenin durumu ve gerekçesi ──
 const durumNorm = d => { const t = String(d ?? "").toLocaleLowerCase("tr-TR").replace(/ı/g, "i"); return /yapilmadi|yapilamadi|undone/.test(t) ? "yapilmadi" : /kismen|partial/.test(t) ? "kismen" : /yapildi|done|tamam/.test(t) ? "yapildi" : ""; };
@@ -895,7 +903,7 @@ ${KARAR_ILKESI}
 Kısa yaz: talimat ≤400, gorev ≤600 karakter; JSON yarıda kesilmesin.
 
 Yalnız JSON döndür, başka metin yazma:
-{"ad":"Ekip adı","amac":"tek cümle","yogunluk":"basit|yogun","tur_plani":1,"uyeler":[{"ad":"kisa-ad","model":"opus|sonnet","aciklama":"ne zaman çağrılır","talimat":"üyenin kalıcı sistem talimatı","araclar":["Read","Grep","Glob","Edit","Write","Bash","WebFetch","WebSearch","Skill","Artifact" içinden gerekenler; Skill+Artifact YALNIZ tasarım üyesine],"gorev":"ilk görev: tam dosya yolu ve blok","bitis_olcutu":"doğrulama komutu/ölçütü (boş olamaz)","dosyalar":["değişecek dosyalar"],"beklenen_sure_dk":5,"bagimli":"önce bitmesi gereken üye adı ya da boş","maddeler":[1,2],"on_kosul":"önce neyi kontrol edecek, yoksa ne yapacak"}],"maddeler":[{"no":1,"metin":"kısa istek maddesi"}],"kapsam_disi":[{"no":3,"gerekce":"neden bu ekipte yapılmıyor"}]}`;
+{"ad":"Ekip adı","amac":"tek cümle","yogunluk":"basit|yogun","tur_plani":1,"buyukluk_gerekcesi":"5'ten fazla üye varsa neden, yoksa boş","uyeler":[{"ad":"kisa-ad","model":"opus|sonnet","aciklama":"ne zaman çağrılır","talimat":"üyenin kalıcı sistem talimatı","araclar":["Read","Grep","Glob","Edit","Write","Bash","WebFetch","WebSearch","Skill","Artifact" içinden gerekenler; Skill+Artifact YALNIZ tasarım üyesine],"gorev":"ilk görev: tam dosya yolu ve blok","bitis_olcutu":"doğrulama komutu/ölçütü (boş olamaz)","dosyalar":["değişecek dosyalar"],"beklenen_sure_dk":5,"bagimli":"önce bitmesi gereken üye adı ya da boş","maddeler":[1,2],"on_kosul":"önce neyi kontrol edecek, yoksa ne yapacak"}],"maddeler":[{"no":1,"metin":"kısa istek maddesi"}],"kapsam_disi":[{"no":3,"gerekce":"neden bu ekipte yapılmıyor"}]}`;
 const DEGER_SISTEM = `Sen ekibin danışmanısın. İşçilerin bu turdaki çıktılarını değerlendir; hedef tamamlanmadıysa sıradaki görevleri ata ve her görevin modelini kurallara göre seç. ${KULLANICI}
 
 ${KURALLAR}
@@ -907,8 +915,9 @@ ${SINIR_KURALLARI}
 İşçinin "SINIR:" satırı = bir komut proje sınırı nedeniyle çalıştırılmadı. O adımı YAPILMADI say. Görev sınır içindeyse (doğru betik, bu projenin ucu) betiğin tam adını ve bağlantıyı açıkça yazarak yeniden ata; kartın YASAK listesine giriyorsa yeniden atama, "kullanicidan"a yaz. "ÇALIŞTIRILDI:" satırı olmayan veri/servis adımını yapılmış sayma.
 
 İstek maddeleri: her maddenin durumunu işçilerin "MADDE #n" satırlarına ve kanıta göre ver. Yapılmamış ya da kısmen kalan her madde için "sonraki" ile yeni görev ata (ön koşul eksikse önce ön koşulu çözen görevi; işçi "KARAR GEREKİR" dediyse kararı SEN ver ve görevi buna göre yaz). Bir maddeyi açık bırakmanın tek geçerli nedeni DIŞ engeldir (karar ilkesi 3); "kullanıcı kararı bekleniyor" geçerli neden değildir. İşçi "dokunmadım/yapmadım" dediyse ön koşula bakıp bakmadığını sorgula; bakmadıysa yeniden ata. "kullanicidan" yalnız DIŞ engeller içindir (ör. "uzak depo adresi nedir?"); tasarım/teknik seçim sorusu YAZMA. "bitti": true yalnız tüm maddeler yapıldıysa ya da kalanlar DIŞ engelliyse; tur sınırı yüzünden kalan iş varsa "bitti": false ve "sonraki" dolu olsun.
+EKİBİ BÜYÜTME: mevcut üyelerde olmayan bir uzmanlık ya da aynı anda yürüyebilecek bağımsız bir parça varsa "yeni_uyeler" ile üye ekle (plandaki üye biçimiyle, ilk görevi içinde; aynı işi "sonraki"ye yazma). Yeni üye bu turda başlar: başka üyenin bu turdaki çıktısına ya da dosyasına dayanamaz. Toplam üye ${MAX_UYE}'i geçemez; gerek yoksa boş bırak.
 KRİTİK SORU (çok seyrek): Kararı normalde SEN verirsin ve iş bitene kadar sürdürürsün. Yalnız geri alınamaz, donanıma/veriye zarar verebilecek ya da ciddi maliyetli bir seçimde ve makul bir varsayım yapamıyorsan "kritik_soru" doldur: kısa soru, 2-4 seçenek, önerdiğin seçenek. Aksi halde null.
-Yalnız JSON döndür: {"degerlendirme":"markdown","bitti":true|false,"kritik_soru":null|{"soru":"...","secenekler":["...","..."],"oneri":"..."},"yogunluk":"basit|yogun","sonraki":[{"uye":"üye adı","model":"opus|sonnet","gorev":"somut görev","bitis_olcutu":"..."}],"maddeler":[{"no":1,"durum":"yapildi|kismen|yapilmadi","not":"kanıt ya da gerekçe"}],"kullanicidan":["yalnız DIŞ engel sorusu"]}`;
+Yalnız JSON döndür: {"degerlendirme":"markdown","bitti":true|false,"kritik_soru":null|{"soru":"...","secenekler":["...","..."],"oneri":"..."},"yogunluk":"basit|yogun","sonraki":[{"uye":"üye adı","model":"opus|sonnet","gorev":"somut görev","bitis_olcutu":"..."}],"yeni_uyeler":[{"ad":"kisa-ad","model":"opus|sonnet","aciklama":"...","talimat":"≤400 karakter","araclar":["Read","Edit"],"gorev":"ilk görev","bitis_olcutu":"...","dosyalar":["..."],"beklenen_sure_dk":5,"maddeler":[2],"on_kosul":"..."}],"maddeler":[{"no":1,"durum":"yapildi|kismen|yapilmadi","not":"kanıt ya da gerekçe"}],"kullanicidan":["yalnız DIŞ engel sorusu"]}`;
 const BRIF_SISTEM = `Sen ekibin danışmanısın; iş sürerken ara brif kararı veriyorsun (§5). Tetikleyici gerçekten yönü etkilemiyorsa brif verme: {"brif":false}. Verirsen tek üyeye, ≤6 satırlık içerikle. ${KULLANICI}
 
 ${KURALLAR}
@@ -1209,6 +1218,24 @@ async function oturumBaglami($, hedef) {
   try { return baglamTopla(await $.session.messages(), { komut: hedef }); } catch { return ""; }
 }
 
+/** Üyeye proje kartını ve (tasarım üyesiyse) bağlı tasarım araçlarını ekler; kuruluşta ve sonradan eklenen üyede aynı. */
+async function uyeleriDonat($, uyeler, kart) {
+  for (const u of uyeler) u.prompt += `\n\n${kartMetni(kart)}`; // her üye proje kartını sistem talimatında taşır
+  // Tasarım desteği: oturuma bağlı tasarım bağlayıcılarının (Figma, Claude Design) araçları tasarım üyelerine verilir.
+  const tasarimcilar = uyeler.filter(u => tasarimMi(`${u.name} ${u.description} ${u.gorev}`));
+  if (tasarimcilar.length) {
+    let ta = { araclar: [], ozet: "" };
+    try { ta = tasarimAraclari(await $.tool.list()); } catch {}
+    if (ta.araclar.length) {
+      for (const u of tasarimcilar) {
+        u.tools = [...new Set([...u.tools, ...ta.araclar])];
+        u.prompt += `\n\nBağlı tasarım bağlayıcıları (araç listende): ${ta.ozet}. Tasarım bağlamını okumak, taslağı Figma'ya aktarmak ya da şema üretmek işine yarıyorsa kullan; yaramıyorsa SVG dosyasıyla devam et. Kredi harcayan üretim araçlarını kullanma.`;
+      }
+      akisEkle("danisman", `tasarım bağlayıcıları tasarımcıya verildi: ${ta.ozet}`, "danışman");
+    }
+  }
+}
+
 async function kur($, hedef) {
   await $.state.set(TASLAK, { durum: "hazirlaniyor", hedef });
   akisEkle("danisman", `plan yazıyor: ${tek(hedef, 60)}`, "danışman");
@@ -1227,12 +1254,12 @@ async function kur($, hedef) {
   const kart = await kartYukle($);
   const sinirNotu = `\n\n${kartMetni(kart)}\nVeri betiği ya da servis/veritabanı komutu içeren görevde betiğin TAM dosya adını ve bağlanacağı ucu yaz (ajan görevde adı geçmeyen veri betiğini çalıştıramaz); kuru çalıştırma varsayılandır, yazma yalnız kullanıcı istediyse. Kartın YASAK listesindeki hiçbir şeyi göreve yazma.`;
   const temel = `Hedef: ${hedef}${baglamBolumu(bag)}${tasarimNotu}${planNotu}${sinirNotu}\n\n${butceSatiri(b)}${stratejiBolumu(st)}`;
-  let r = await fable($, { system: KUR_SISTEM, prompt: temel, maxTokens: 9000, timeoutMs: 240_000 });
+  let r = await fable($, { system: KUR_SISTEM, prompt: temel, maxTokens: 14000, timeoutMs: 240_000 });
   let taslak = r.isAnswered ? planDogrula(jsonAl(r.text)) : null;
   // Okunamayan cevap (sohbet cevabı, soru, kod bloğu, kesik JSON): bir kez, yalnız-JSON uyarısıyla yeniden sor.
   if (r.isAnswered && !taslak) {
     const kesik = kesikMi(r.text);
-    const r2 = await fable($, { system: KUR_SISTEM, maxTokens: 9000, timeoutMs: 240_000,
+    const r2 = await fable($, { system: KUR_SISTEM, maxTokens: 14000, timeoutMs: 240_000,
       prompt: `${temel}\n\n${kesik ? "Önceki cevabın YARIDA KESİLDİ (çok uzundu): çok daha kısa yaz — talimat ≤250, gorev ≤400, madde metni ≤80 karakter, en fazla 12 madde. " : ""}Önceki cevabın geçerli bir plan JSON'u değildi (en az bir üye olmalı; her üyede "ad" ve "gorev" bulunmalı). YALNIZ JSON döndür; açıklama, soru ya da kod bloğu yazma. Hedef belirsizse en makul somut işi varsayıp planla.` });
     const t2 = r2.isAnswered ? planDogrula(jsonAl(r2.text)) : null;
     if (t2) { taslak = t2; r = r2; } else if (r2.isAnswered) r = r2;
@@ -1240,7 +1267,7 @@ async function kur($, hedef) {
   // Aynı dosya iki üyede: plan bir kez danışmana geri verilir (§2 bölme kuralı).
   if (taslak?.cakisma.length) {
     const not = taslak.cakisma.map(c => `${c.dosya}: ${c.a} ve ${c.b}`).join("; ");
-    const r2 = await fable($, { system: KUR_SISTEM, prompt: `${temel}\n\nÖnceki planında aynı dosya iki üyeye verilmiş (${not}). Dosyayı tek üyeye ver, öbürü salt okusun ya da bagimli olsun; planı yeniden yaz.`, maxTokens: 3500, timeoutMs: 180_000 });
+    const r2 = await fable($, { system: KUR_SISTEM, prompt: `${temel}\n\nÖnceki planında aynı dosya iki üyeye verilmiş (${not}). Dosyayı tek üyeye ver, öbürü salt okusun ya da bagimli olsun; planı yeniden yaz.`, maxTokens: 14000, timeoutMs: 240_000 });
     const t2 = r2.isAnswered ? planDogrula(jsonAl(r2.text)) : null;
     if (t2) { taslak = t2; r = r2; }
   }
@@ -1248,20 +1275,7 @@ async function kur($, hedef) {
   if (taslak) {
     const uyeler = butceUygula(taslak.uyeler, b.ayar).map(indir);
     for (const u of uyeler) if (u.bagimli && !uyeler.some(x => x.name === u.bagimli)) u.bagimli = "";
-    for (const u of uyeler) u.prompt += `\n\n${kartMetni(kart)}`; // her üye proje kartını sistem talimatında taşır
-    // Tasarım desteği: oturuma bağlı tasarım bağlayıcılarının (Figma, Claude Design) araçları tasarım üyelerine verilir.
-    const tasarimcilar = uyeler.filter(u => tasarimMi(`${u.name} ${u.description} ${u.gorev}`));
-    if (tasarimcilar.length) {
-      let ta = { araclar: [], ozet: "" };
-      try { ta = tasarimAraclari(await $.tool.list()); } catch {}
-      if (ta.araclar.length) {
-        for (const u of tasarimcilar) {
-          u.tools = [...new Set([...u.tools, ...ta.araclar])];
-          u.prompt += `\n\nBağlı tasarım bağlayıcıları (araç listende): ${ta.ozet}. Tasarım bağlamını okumak, taslağı Figma'ya aktarmak ya da şema üretmek işine yarıyorsa kullan; yaramıyorsa SVG dosyasıyla devam et. Kredi harcayan üretim araçlarını kullanma.`;
-        }
-        akisEkle("danisman", `tasarım bağlayıcıları tasarımcıya verildi: ${ta.ozet}`, "danışman");
-      }
-    }
+    await uyeleriDonat($, uyeler, kart);
     taslak = { ...taslak, uyeler, butce: b.seviye };
   }
   await $.state.set(TASLAK, taslak
@@ -1301,7 +1315,7 @@ async function onayla($) {
     return;
   }
   if (taslak.yogun) izlemeyiBaslat($);
-  await sohbeteYaz($, `Ekip kuruldu — ${ad}`, `Proje: ${aktifKart ? `${aktifKart.ad} — ${aktifKart.kok}${aktifKart.tanimli ? "" : " (proje kartı yok: yalnız genel sınırlar)"}` : "belirlenemedi (ajanlar veri/servis komutu çalıştırmadan önce projeyi doğrular)"}\n${tek(taslak.amac, 140)}\n${taslak.uyeler.map(u => `• ${u.name} (${kademe(u.model)}): ${tek(u.gorev, 90)}${u.bagimli ? ` — ${u.bagimli} bitince` : ""}`).join("\n")}${devredilenSay ? `\n${devredilenSay} ajanın başlatması izin denetimi yüzünden ana modele devredildi; birazdan başlar.` : ""}\nSonuç bitince buraya yazılır.`);
+  await sohbeteYaz($, `Ekip kuruldu — ${ad}`, `Proje: ${aktifKart ? `${aktifKart.ad} — ${aktifKart.kok}${aktifKart.tanimli ? "" : " (proje kartı yok: yalnız genel sınırlar)"}` : "belirlenemedi (ajanlar veri/servis komutu çalıştırmadan önce projeyi doğrular)"}\n${tek(taslak.amac, 140)}\n${taslak.uyeler.length > 5 && taslak.buyukluk ? `${taslak.uyeler.length} üye, çünkü: ${taslak.buyukluk}\n` : ""}${taslak.uyeler.map(u => `• ${u.name} (${kademe(u.model)}): ${tek(u.gorev, 90)}${u.bagimli ? ` — ${u.bagimli} bitince` : ""}`).join("\n")}${devredilenSay ? `\n${devredilenSay} ajanın başlatması izin denetimi yüzünden ana modele devredildi; birazdan başlar.` : ""}\nSonuç bitince buraya yazılır.`);
   const sonnet = taslak.uyeler.filter(u => u.model === HIZLI_MODEL).length;
   $.ui.toast(`◆ ${ad}: Fable ${taslak.uyeler.length} üyeye görev atadı (${taslak.uyeler.length - sonnet} Opus, ${sonnet} Sonnet · bütçe ${taslak.butce ?? "normal"}${taslak.yogun ? " · yoğun iş: ara brif + tablolu rapor" : ""})`);
 }
@@ -1454,6 +1468,16 @@ async function turUzlastir($, tur, k) {
   } finally { uzlastiriyor = false; }
 }
 
+/** Danışmanın tur sonunda eklediği üyeler: ekip kaydına yazılır, ajan olarak kaydedilir ve sohbette bildirilir. */
+async function uyeEkle($, ad, yeni) {
+  await uyeleriDonat($, yeni, await kartYukle($));
+  const ozel = Object.fromEntries(yeni.map(({ gorev, dosyalar, beklenenDk, bagimli, maddeler, ...u }) => [u.name, u]));
+  await kaydet($, (await ekipler($)).map(x => (x.ad === ad ? { ...x, uyeler: [...x.uyeler, ...yeni.map(u => u.name)], ozel: { ...x.ozel, ...ozel } } : x)));
+  await yukle($, ad, true);
+  akisEkle("danisman", `ekibe üye ekledi: ${yeni.map(u => u.name).join(", ")}`, "danışman");
+  await sohbeteYaz($, `Ekip büyüdü — ${ad}`, yeni.map(u => `• ${u.name} (${kademe(u.model)}): ${tek(u.gorev, 90)}`).join("\n"));
+}
+
 // Tur bitince Fable çıktıları değerlendirir ve sıradaki görevleri kendisi atar.
 async function turBitti($, no) {
   const { value: k = [] } = await $.state.get(KOSULAR);
@@ -1478,7 +1502,7 @@ async function turBitti($, no) {
     + (tur.ertelenen?.length ? `\n\nERTELENEN ÜYELER (bağlı oldukları üye ön koşulu tamamlayamadığı için başlatılmadı; önce engeli çözen görevi, sonra bunları "sonraki"de yeniden ata):\n${tur.ertelenen.map(x => `- ${x.uye} — ${x.neden}`).join("\n")}` : "")
     + "\n\nİşçilerin KARAR GEREKİR / ARAÇ GEREKİR / DEVİR satırlarını sen çöz: önerilen seçeneği seç, görevi araçları olan üyeye (Edit/Bash) ver ve DEVİR yamalarını uygulatacak görevi ata.";
   const r = await fable($, {
-    system: DEGER_SISTEM, maxTokens: 4000, timeoutMs: 180_000,
+    system: DEGER_SISTEM, maxTokens: 8000, timeoutMs: 180_000,
     prompt: `Ekip: ${ekip.ad}. Hedef: ${ekip.hedef ?? ekip.amac}. Üyeler: ${ekip.uyeler.filter(u => u !== "danisman").join(", ")}. Tur ${no}/${maxTur}. İş: ${yogun ? "yoğun" : "basit"}.\n${butceSatiri(b)}${stratejiBolumu(await stratejiOku($))}` +
       (br.length ? `\nBu turdaki brifler: ${br.map(b => `#${b.no} → ${b.uye} (${b.eylem})`).join(", ")}.` : "") + `${maddeBolumu}\n\n${ciktilar}`,
   });
@@ -1487,7 +1511,8 @@ async function turBitti($, no) {
   const kullanicidan = [...new Set([...(tur.kullanicidan ?? []), ...(Array.isArray(j?.kullanicidan) ? j.kullanicidan.map(x => tek(x, 200)).filter(Boolean) : [])])].slice(-6);
   const yogunSonra = yogun || j?.yogunluk === "yogun"; // yükseltilebilir, düşürülemez (§3)
   const { value: simdi = null } = await $.state.get(TUR);
-  let sonraki = butceUygula(atamalar(j, ekip).map(a => ({ ...a, model: a.model ?? rolu(ekip, a.uye)?.model })), b.ayar);
+  const adaylar = yeniUyeler(j, ekip, maddeler).map(u => ({ uye: u.name, gorev: u.gorev, model: u.model, beklenenDk: u.beklenenDk, tanim: u }));
+  let sonraki = butceUygula([...atamalar(j, ekip).map(a => ({ ...a, model: a.model ?? rolu(ekip, a.uye)?.model })), ...adaylar], b.ayar);
   const ilerleme = ilerlemeDurumu(maddeler, tur.ilerleme);
   let kararlar = tur.kararlar ?? [];
   // Kritik soru (seyrek): yalnız danışman isterse ya da ekip iki turdur ilerleyemiyorsa; iş başına en fazla SORU_MAX.
@@ -1520,15 +1545,17 @@ async function turBitti($, no) {
   }
   await $.state.set(TUR, { no: no + 1, durum: "calisiyor", yogun: yogunSonra, bekleyen: [], butce: b.seviye, maddeler, kullanicidan, ilerleme, kararlar });
   await $.state.set(BRIFLER, []);
-  for (const a of sonraki) await baslat($, a.uye, a.gorev, no + 1, { model: a.model, yogun: yogunSonra });
+  const eklenen = sonraki.filter(a => a.tanim).map(a => indir({ ...a.tanim, model: a.model, ...(a.inen ? { inen: true } : {}) }));
+  if (eklenen.length) await uyeEkle($, ekip.ad, eklenen);
+  for (const a of sonraki) await baslat($, a.uye, a.gorev, no + 1, { model: a.model, yogun: yogunSonra, ...(a.beklenenDk ? { beklenenDk: a.beklenenDk } : {}) });
   if (yogunSonra) izlemeyiBaslat($);
-  $.ui.toast(`◆ Fable tur ${no + 1} için ${sonraki.length} görev atadı`);
+  $.ui.toast(`◆ Fable tur ${no + 1} için ${sonraki.length} görev atadı${eklenen.length ? ` · ekibe ${eklenen.length} üye ekledi` : ""}`);
 }
 
 // ── Son kontrol (§7): iş bitince danışman doğrular; tam = Fable ajanı dosyaları okur, hafif = yalnız çıktılar ──
 export const kararOku = t => { const m = String(t ?? "").match(/KARAR:\s*(ONAY|RET)\b\s*[—–-]?\s*(.*)/i); return m ? { durum: m[1].toLowerCase() === "onay" ? "onay" : "ret", neden: m[2].trim().slice(0, 600) } : { durum: "hata", neden: "karar satırı yok" }; };
 export function sonKontrolPrompt({ baslik, rapor, kosular, yogun, maddeler }) {
-  const ciktilar = kosular.slice(-8).map(x => `### ${x.tip.slice(P.length + 1)} (${kademe(x.model)}, ${x.durum}) — ${x.aciklama}\n${tek(x.cikti, 1500)}`).join("\n\n");
+  const ciktilar = kosular.slice(-16).map(x => `### ${x.tip.slice(P.length + 1)} (${kademe(x.model)}, ${x.durum}) — ${x.aciklama}\n${tek(x.cikti, 1500)}`).join("\n\n");
   return `SON KONTROL — ${baslik}. Ekibin işi bitti; son kontrol sende (kurallar §7).\n` +
     "Kullanıcı kararları ekibe bıraktı: 'kullanıcı kararı bekleniyor' ya da 'tercihe aykırı' diye bırakılmış madde varsa RET ver ve nedenine 'karar ekipte; yapılmalı' yaz. Kullanıcının istekte açıkça yazdığı yöntem eski tercihlerden önce gelir.\n" +
     "İşçilerin iddia ettiği değişiklikleri dosyalardan doğrula (Read/Grep): bitiş ölçütü sağlandı mı, diff disiplini korunmuş mu, gözden kaçan risk var mı. Yeni iş başlatma, kod yazma.\n" +

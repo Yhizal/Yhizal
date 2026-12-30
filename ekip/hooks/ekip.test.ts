@@ -1,5 +1,5 @@
 import { test, expect, mock } from 'claude-code/testing'
-import { ROLLER, SABLON_EKIPLER, DANISMAN_MODEL, ISCI_MODEL, spec, durumu, incelemePrompt, sure, planDogrula, atamalar, jsonAl, ilerleme, temaSec, TEMALAR, serit, piksel, SERIT_W, firmwareMi, VARSAYILAN_EKIP, turAdimi, kararOku, sonKontrolPrompt, elleKontrolEdilecek, semaVerisi, denetmenIstemi, denetmenPlanDogrula, uygulaPlan, akisEkle, ozetSatiri, eylemMetni, kaynakSec, yedekRapor, baglamTopla, turetilmisAkis, sonucMetni, sessizKosular, bekleyenSonuc, tasarimMi, maddeSatirlari, maddeleriBirlestir, maddeListesi, acikMaddeler, kesikMi, devamHedefi, otoDevamKarari, retMaddesi, OTO_DEVAM_MAX, yedekSonRapor, sonRaporGecerli, istekMetni, gorselYollariBul, kararsizRet, araclariTamamla, engelliCikti, DANISMAN_ADAYLAR, kotaHatasi, yarimKaldi, devamGorevi, ilerlemeDurumu, kritikSoru, DEVAM_MAX, tasarimAraclari, sonCevap, raporsuzDurdu } from './ekip.mjs'
+import { ROLLER, SABLON_EKIPLER, DANISMAN_MODEL, ISCI_MODEL, spec, durumu, incelemePrompt, sure, planDogrula, atamalar, jsonAl, yeniUyeler, ilerleme, temaSec, TEMALAR, serit, piksel, SERIT_W, firmwareMi, VARSAYILAN_EKIP, turAdimi, kararOku, sonKontrolPrompt, elleKontrolEdilecek, semaVerisi, denetmenIstemi, denetmenPlanDogrula, uygulaPlan, akisEkle, ozetSatiri, eylemMetni, kaynakSec, yedekRapor, baglamTopla, turetilmisAkis, sonucMetni, sessizKosular, bekleyenSonuc, tasarimMi, maddeSatirlari, maddeleriBirlestir, maddeListesi, acikMaddeler, kesikMi, devamHedefi, otoDevamKarari, retMaddesi, OTO_DEVAM_MAX, yedekSonRapor, sonRaporGecerli, istekMetni, gorselYollariBul, kararsizRet, araclariTamamla, engelliCikti, DANISMAN_ADAYLAR, kotaHatasi, yarimKaldi, devamGorevi, ilerlemeDurumu, kritikSoru, DEVAM_MAX, tasarimAraclari, sonCevap, raporsuzDurdu } from './ekip.mjs'
 import { sadeSvg as semaSvg, ikonSec, adimCumlesi, eylemOzeti } from './sade.mjs'
 import { KARAR_ILKESI, ISCI_FORMAT, KADEME_EK, MODEL_PROFILI_VARSAYILAN, eforSec, profilDogrula } from './kurallar.mjs'
 
@@ -112,7 +112,7 @@ test('Fable planı: JSON ayıklanır, ad temizlenir, izinsiz araç ve fazla üye
     { ad: 'Sürücü Yazıcı', aciklama: 'kod', talimat: 'HAL ile yaz', araclar: ['Read', 'Edit', 'Rm -rf'], gorev: 'uart_dma.c yaz' },
     { ad: 'danisman', gorev: 'x' },
     { ad: 'test', gorev: '' },
-    ...Array.from({ length: 6 }, (_, i) => ({ ad: `u${i}`, gorev: 'g' })),
+    ...Array.from({ length: 12 }, (_, i) => ({ ad: `u${i}`, gorev: 'g' })),
   ] })
   const p: any = planDogrula(jsonAl(metin))
   expect(p.ad).toBe('UART Ekibi')
@@ -121,7 +121,7 @@ test('Fable planı: JSON ayıklanır, ad temizlenir, izinsiz araç ve fazla üye
   expect(p.uyeler[0].permissionMode).toBe('acceptEdits')
   expect(p.uyeler[0].model).toBe('opus')
   expect(p.uyeler.some((u: any) => u.name === 'danisman' || u.name === 'test')).toBe(false)
-  expect(p.uyeler.length).toBeLessThanOrEqual(5)
+  expect(p.uyeler.length).toBe(8)   // ilk 10 kayıt okunur, danisman ve görevsiz test atılır
   expect(planDogrula(jsonAl('json yok'))).toBeNull()
 })
 
@@ -272,6 +272,58 @@ test('yoğun iş: kademeli model ataması ve bağımlı üye sırası', async ($
   expect(spawned[0].prompt).toMatch(/^\[YOĞUN\] adc\.c kalibrasyonu\nBitiş ölçütü: make test/)
   expect(toasts.some(t => /1 Opus, 2 Sonnet · bütçe normal · yoğun iş/.test(t))).toBe(true)
   expect(sistemler).toEqual(['strateji', 'kur'])          // önce projenin model stratejisi, sonra plan
+})
+
+test('yeni üye: var olan ad, yerleşik rol, çakışan dosya ve 10 üye tavanı elenir; madde görevde görünür', () => {
+  const ekip = { uyeler: ['danisman', 'cekirdek'] }
+  const m = [{ no: 2, metin: 'CAN testi' }]
+  const y = (...u: any[]) => yeniUyeler({ yeni_uyeler: u }, ekip, m).map((x: any) => x.name)
+  expect(y({ ad: 'cekirdek', gorev: 'x' }, { ad: 'danisman', gorev: 'x' }, { ad: 'hizli-isci', gorev: 'x' }, { ad: 'canci', gorev: 'x' })).toEqual(['canci'])
+  expect(y({ ad: 'a', gorev: 'x', dosyalar: ['k.c'] }, { ad: 'b', gorev: 'x', dosyalar: ['K.c'] })).toEqual(['a'])
+  expect(yeniUyeler({ yeni_uyeler: [{ ad: 'canci', gorev: 'x', maddeler: [2] }] }, ekip, m)[0].gorev).toMatch(/#2 CAN testi/)
+  const dolu = { uyeler: ['danisman', ...Array.from({ length: 9 }, (_, i) => `u${i}`)] }
+  expect(yeniUyeler({ yeni_uyeler: [{ ad: 'a', gorev: 'x' }, { ad: 'b', gorev: 'x' }] }, dolu).length).toBe(1)
+  expect(yeniUyeler({}, ekip)).toEqual([])
+  expect(yeniUyeler(null, ekip)).toEqual([])
+})
+
+test('tur sonunda danışman ekibe üye ekler: kaydedilir, yeni turda görevle başlar', async ($, on) => {
+  mock.clock(on)
+  mock.store(on, { izciDeneme: Date.now() })
+  const toasts: string[] = []
+  on('ui.toast', (_$: unknown, e: any) => (toasts.push(String(e.text)), { value: undefined }) as never)
+  on('session.start', (_$: unknown, e: any) => e as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('ui.open', () => ({ value: { isPlaced: true } }) as never)
+  const kayit: any[] = []
+  on('agent.register', (_$: unknown, e: any) => (kayit.push(e), { value: { agent: `ekip:${e.name}` } }) as never)
+  on('model.complete', (_$: unknown, e: any) => {
+    const text = /ekip kurucu/.test(String(e.system))
+      ? JSON.stringify({ ad: 'CAN Ekibi', amac: 'sürücü', uyeler: [{ ad: 'cekirdek', model: 'opus', araclar: ['Read', 'Edit'], gorev: 'can.c yaz', bitis_olcutu: 'make' }], maddeler: [{ no: 1, metin: 'sürücü' }] })
+      : JSON.stringify({ degerlendirme: 'test gerekli', bitti: false, sonraki: [], yeni_uyeler: [{ ad: 'Testci', model: 'sonnet', araclar: ['Read', 'Bash'], talimat: 'test yaz', gorev: 'can testini yaz', bitis_olcutu: 'make test' }] })
+    return { value: { isAnswered: true, usage: {}, text } } as never
+  })
+  const spawned: any[] = []
+  // Eklentinin kendi başlattığı ajanın kimliğini test düzeneği vermez: başlatma ana modele devredilir, kimlik o yoldan gelir.
+  let anaModel = false
+  on('agent.spawn', (_$: unknown, e: any) => (spawned.push(e), anaModel ? { model: 'opus', agentId: 'a1' } : { deny: 'no verdict' }) as never)
+  on('prompt.submit', (_$: unknown, e: any) => ({ text: e.text }) as never)
+  on('ui.log', () => ({ value: undefined }) as never)
+  on('turn.complete', () => ({ text: '' }) as never)
+  await $.session.start({ cwd: '/proje', surface: 'terminal', isInteractive: true } as never)
+  await $.command.run({ command: 'ekip', args: 'kur CAN sürücüsü', origin: 'user' } as never)
+  const bekle = async (f: () => boolean) => { for (let i = 0; i < 150 && !f(); i++) await new Promise(r => setTimeout(r, 20)) }   // sabit süre yük altında yetmiyor
+  await bekle(() => toasts.some(x => /görev atadı/.test(x)))
+  anaModel = true
+  await $.agent.spawn({ prompt: 'can.c yaz', subagentType: 'ekip:cekirdek' } as never)
+  anaModel = false
+  await $.turn.complete({ agentId: 'a1', answer: 'ÖZET: CAN sürücüsü yazıldı ve make ile derlendi, uyarı yok.\n| Dosya | Değişiklik | Doğrulama | Sonuç |\n|---|---|---|---|\n| can.c | sürücü eklendi | make | geçti |\nMADDE #1: YAPILDI — can.c', durationMs: 60_000, isAborted: false, turnId: 't', reason: 'answer' } as never)
+  await bekle(() => toasts.some(x => /üye ekledi/.test(x)))
+  expect(kayit.some(x => x.name === 'testci')).toBe(true)
+  const t = spawned.find(x => x.subagent_type === 'ekip:testci' || x.subagentType === 'ekip:testci')
+  expect(t.model).toBe('sonnet')
+  expect(t.prompt).toMatch(/can testini yaz/)
+  expect(toasts.some(x => /ekibe 1 üye ekledi/.test(x))).toBe(true)
 })
 
 test('tur adımı: biten üye bağımlıyı açar (çıktısıyla), yoğun işte süren varsa T1/T3 brif tetiklenir', () => {
