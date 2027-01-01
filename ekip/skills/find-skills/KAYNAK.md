@@ -21,6 +21,19 @@ Bu klasördeki `SKILL.md`, Vercel'in açık kaynak **find-skills** becerisinin d
   **kurmaz**: ekip ajanlarının `npx skills add / update / remove / use` komutları engellidir (`hooks/sinir.mjs`, `beceriKurulumuMu`).
   Öneriler son raporda "Beceri önerileri" bölümünde kurulum komutuyla listelenir; kurup kurmamak kullanıcının kararıdır.
 
+## Canlı motorda doğrulanan (Claude Code 2.1.358, 1 Ocak 2027)
+
+Geçici bir sonda modla ölçüldü (üç Haiku ajanı; sonda sonra silindi):
+
+| Ölçüm | Sonuç |
+|---|---|
+| Motor beceriyi hangi adla listeliyor? | `ekip:find-skills` (kaynak: eklenti). Mod yüklendiği anda listede yok, ~3 sn sonra var |
+| `skills: ["ekip:find-skills"]` ajanın bağlamına önceden yüklüyor mu? | Evet: ajan araç çağırmadan altı `##` başlığını ve "Step 4" cümlesini aynen yazdı |
+| Beceri listelenmeden önce kaydedilen ajan (oturum açılışı)? | O da yüklü başladı: ad, kayıt anında değil başlatma anında çözülüyor |
+| `skills` alanı olmayan kontrol ajanı | Metni görmedi |
+
+Ölçülmeyen: gerçek `npx skills find` araması (bulut ortamının ağı skills.sh'i engelliyordu), Windows ve uçtan uca `/ekip` koşusu.
+
 ## Güncelleme
 
 `SKILL.md` elle düzenlenmez; yukarı akıştaki dosya aynen kopyalanır ve bu tablodaki commit, tarih ve SHA-256 güncellenir:
