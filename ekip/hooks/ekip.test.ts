@@ -1870,3 +1870,22 @@ test('tur değerlendirmesi: danışman istemi beceri önerisini kurdurmamayı ve
   expect(degerIstemi).toContain(BECERI_DEGER)
   expect(degerIstemi).toMatch(/9\. Beceri kurulumu/)
 })
+
+test('beceri önerisi ayrıştırma: gerçek aramada görülen biçimler — boşluklu ad ve GitHub dışı kaynak yanlış komuta dönüşmez (saf)', () => {
+  const oner = (satir: string) => beceriOnerileri([{ tip: 'ekip:beceri-izci', cikti: satir }])
+  // skills.sh'te adı boşluklu beceriler var ("53able/agency-agents@Embedded Firmware Engineer"): ad kırpılıp başka bir beceriye dönüşmemeli
+  expect(oner('BECERİ ÖNERİSİ: 53able/agency-agents@Embedded Firmware Engineer — gömülü yazılım mühendisi')).toEqual([])
+  expect(oner('BECERİ ÖNERİSİ: 53able/agency-agents@Embedded Firmware Engineer')).toEqual([])
+  // GitHub dışı kaynak (arama çıktısında "https://alan-adi#@beceri" biçiminde gelir)
+  expect(oner('BECERİ ÖNERİSİ: https://securitycenter.ink#@react-best-practices — bilinen adın GitHub dışı kopyası')).toEqual([])
+  // Kurulum sayısı paket adından hemen sonra yazılmışsa paket yine doğru ayrılır
+  expect(oner('BECERİ ÖNERİSİ: fastapi/fastapi@fastapi (19.1K kurulum) — FastAPI kuralları')).toEqual([{ paket: 'fastapi/fastapi@fastapi', not: '(19.1K kurulum) FastAPI kuralları', uye: 'beceri-izci' }])
+  expect(oner('BECERİ ÖNERİSİ: fastapi/fastapi@fastapi: FastAPI kuralları')).toEqual([{ paket: 'fastapi/fastapi@fastapi', not: 'FastAPI kuralları', uye: 'beceri-izci' }])
+  expect(oner('BECERİ ÖNERİSİ: a/b@c')).toEqual([{ paket: 'a/b@c', not: '', uye: 'beceri-izci' }])
+  expect(oner('BECERİ ÖNERİSİ: a/b@c (12K kurulum; kaynak: vercel-labs) — açıklama')).toEqual([{ paket: 'a/b@c', not: '(12K kurulum; kaynak: vercel-labs) açıklama', uye: 'beceri-izci' }])
+  expect(oner("BECERİ ÖNERİSİ: a/b@c'yi öneririm")).toEqual([])   // paket adı cümleye gömülü: biçim değil
+  expect(oner('- **BECERİ ÖNERİSİ:** `a/b@next.js`. — Next kuralları')).toEqual([{ paket: 'a/b@next.js', not: 'Next kuralları', uye: 'beceri-izci' }])
+  expect(oner('BECERİ ÖNERİSİ: 2939387245/agent-skill_stm32-freertos@stm32-freertos-developer — STM32 + FreeRTOS (512 kurulum)')[0].paket).toBe('2939387245/agent-skill_stm32-freertos@stm32-freertos-developer')
+  // İzci notu bu iki durumu ve vekil sunucu arkasındaki aramayı söyler
+  for (const r of [/GitHub dışı/, /boşluk/, /NODE_USE_ENV_PROXY=1/]) expect(BECERI_NOTU).toMatch(r)
+})

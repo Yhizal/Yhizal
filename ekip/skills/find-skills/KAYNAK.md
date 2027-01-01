@@ -31,8 +31,17 @@ Geçici bir sonda modla ölçüldü (üç Haiku ajanı; sonda sonra silindi):
 | `skills: ["ekip:find-skills"]` ajanın bağlamına önceden yüklüyor mu? | Evet: ajan araç çağırmadan altı `##` başlığını ve "Step 4" cümlesini aynen yazdı |
 | Beceri listelenmeden önce kaydedilen ajan (oturum açılışı)? | O da yüklü başladı: ad, kayıt anında değil başlatma anında çözülüyor |
 | `skills` alanı olmayan kontrol ajanı | Metni görmedi |
+| Gerçek arama (`npx skills find react performance`) | Çalıştı. Çıktı satırı: `owner/repo@skill <N> installs`, altında `https://skills.sh/owner/repo/skill` |
 
-Ölçülmeyen: gerçek `npx skills find` araması (bulut ortamının ağı skills.sh'i engelliyordu), Windows ve uçtan uca `/ekip` koşusu.
+Gerçek aramada görülen ve koda yansıyan iki durum (`hooks/ekip.mjs` → `beceriSatirlari`, `BECERI_NOTU`):
+
+- GitHub dışı kaynak: `https://alan-adi#@beceri` biçiminde gelir ve bilinen bir becerinin adını taşıyabilir. İzci önermez; önerirse rapor süzgeci eler.
+- Adı boşluklu beceri (`owner/repo@Embedded Firmware Engineer`): ilk sözcükten kırpılıp başka bir becerinin komutuna dönüşmesin diye elenir.
+
+Bulut oturumu notu: arama için ortamın ağ izinlerinde `skills.sh` olmalı ve komut `NODE_USE_ENV_PROXY=1` ile çalıştırılmalı
+(Node'un kendi `fetch`'i vekil sunucuyu ancak bu değişkenle kullanır; Node 22.21+). Yerel bilgisayarda ikisi de gerekmez.
+
+Ölçülmeyen: Windows ve uçtan uca `/ekip` koşusu (gerçek bir `beceri-izci` üyesiyle).
 
 ## Güncelleme
 

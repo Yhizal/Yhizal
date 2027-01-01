@@ -35,7 +35,7 @@ Ekip ajanları beceri **kuramaz** (`npx skills add / update / remove / use` enge
 npx skills add <owner/repo@skill> -a claude-code --copy
 ```
 
-Gerekenler: Node.js 22.20 ya da üstü (`node --version`) ve skills.sh ile github.com'a internet erişimi. Bulut oturumlarında ortamın ağ izinlerine `skills.sh` eklenmelidir; yoksa arama "ENGEL" satırıyla raporlanır. Becerinin kaynağı ve güncelleme adımı: `ekip/skills/find-skills/KAYNAK.md`.
+Gerekenler: Node.js 22.20 ya da üstü (`node --version`) ve skills.sh ile github.com'a internet erişimi. Bulut oturumlarında iki şey daha gerekir: ortamın ağ izinlerinde `skills.sh` ve komutun başında `NODE_USE_ENV_PROXY=1` (Node'un kendi `fetch`'i vekil sunucuyu ancak bu değişkenle kullanır; Node 22.21+). İzci, arama düşerse bunu kendisi dener; ana sohbette `NODE_USE_ENV_PROXY=1 npx skills find <konu>` yaz. Becerinin kaynağı ve güncelleme adımı: `ekip/skills/find-skills/KAYNAK.md`.
 
 ## Claude web (claude.ai/code, bulut oturumları)
 
