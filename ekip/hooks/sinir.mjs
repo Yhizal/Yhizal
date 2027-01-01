@@ -92,7 +92,7 @@ const SALT_OKUR = /^(cat|type|less|more|head|tail|grep|rg|findstr|ls|dir|wc|file
 const BAGLANTI_VERILMIS = /--(db|url|dsn|host|port|database)[=\s]|\b(DB_URL|DATABASE_URL|PGHOST|PGPORT)=/i;
 
 // ── Beceri (skill) CLI'si: `npx skills …` (vercel-labs/skills). CLI bir ajanın içinde çalıştığını algılar ve `add` komutunu
-// onay sormadan kurar (1.13.1'de denendi); beceri de ajanın tüm yetkileriyle çalışan üçüncü taraf talimatıdır. Bu yüzden ekip
+// onay sormadan kurar (1.13.1'de denendi; Node < 22.20'de npm'in seçtiği 1.5.18 de uçbirimsiz kabukta sormadan kurar); beceri de ajanın tüm yetkileriyle çalışan üçüncü taraf talimatıdır. Bu yüzden ekip
 // ajanı yalnız arar (find), denetler (check) ve listeler (list, add --list); kuran/güncelleyen/silen alt komutlar reddedilir. ──
 const BECERI_CLI = /^(skills|add-skill)(@[\w.\-]+)?(\.cmd|\.exe|\.ps1)?$/i;
 const BECERI_CLI_DOSYA = /(^|[\\/])skills[\\/]bin[\\/]cli\.m?js$/i;

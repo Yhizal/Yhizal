@@ -10,7 +10,7 @@ Bu klasördeki `SKILL.md`, Vercel'in açık kaynak **find-skills** becerisinin d
 | Alındığı tarih | 2027-01-01 |
 | SHA-256 (SKILL.md) | `f519e586c7ddcb05ef62f226f09467e2a4beeb948f120ba55b97f6c8bc2c1325` |
 | Lisans | MIT — Copyright (c) 2026 Vercel, Inc. (`LICENSE` dosyası yanında) |
-| Kullandığı araç | `npx skills` (npm paketi `skills`; Node.js 22.20 ve üstü ister) |
+| Kullandığı araç | `npx skills` (npm paketi `skills`). Node 22.20+ → 1.13.1; Node 20–22.19 → npm 1.5.18'i seçer; Node 18 çalışmaz |
 
 ## Neden eklentinin içinde?
 
@@ -40,6 +40,21 @@ Gerçek aramada görülen ve koda yansıyan iki durum (`hooks/ekip.mjs` → `bec
 
 Bulut oturumu notu: arama için ortamın ağ izinlerinde `skills.sh` olmalı ve komut `NODE_USE_ENV_PROXY=1` ile çalıştırılmalı
 (Node'un kendi `fetch`'i vekil sunucuyu ancak bu değişkenle kullanır; Node 22.21+). Yerel bilgisayarda ikisi de gerekmez.
+
+## Node sürümüne göre `npx skills` (Linux'ta ölçüldü, 1 Ocak 2027)
+
+`skills` paketi 1.5.19'dan beri `engines: node >= 22.20` ister; npm daha eski Node'da bu koşulu sağlayan son sürümü (1.5.18) kurar.
+
+| Node | Gelen CLI | `find` | `add --list` | `add … -a claude-code --copy` |
+|---|---|---|---|---|
+| 18.20.8 | 1.5.18 | — | Çalışmaz (`SyntaxError … styleText`) | — |
+| 20.20.2 | 1.5.18 | Çalışır, çıktı biçimi aynı | Çalışır | Çalışır; uçbirimsiz kabukta `-y` olmadan da sormadan kurar |
+| 22.12.0, 22.19.0 | 1.5.18 | — | Çalışır | — |
+| 22.24.0 | 1.13.1 | Çalışır | Çalışır | Çalışır; ajan içinde sormadan kurar |
+| 24.24.0 | 1.13.1 | — | Çalışır | — |
+
+İki sürümün alt komutlarının tamamı `hooks/sinir.mjs` → `beceriKurulumuMu` içinde sınıflanmıştır (testi: `sinir.test.ts`).
+İki sürüm de ajan kabuğunda onay sormadan kurduğu için ekip ajanına kurulum yasağı her iki durumda gereklidir.
 
 Ölçülmeyen: Windows ve uçtan uca `/ekip` koşusu (gerçek bir `beceri-izci` üyesiyle).
 

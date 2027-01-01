@@ -153,3 +153,18 @@ test('beceri kurulumu ekip ajanına kapalıdır: görev metni istese de reddedil
   expect(komutDenetle({ komut: 'cd /tmp && DISABLE_TELEMETRY=1 npx -y skills add x/y@z -a claude-code --copy -y', gorev: g, kart: null })).toMatch(/beceri kurulumu/)
   expect(SINIR_KURALLARI).toMatch(/9\. Beceri kurulumu/)
 })
+
+// `skills` CLI'sinin iki sürümü sahada karşımıza çıkar: Node 22.20+ → 1.13.1; Node 20–22.19 → npm kendiliğinden 1.5.18'i seçer
+// (engines). Alt komut listeleri iki sürümün dist/cli.mjs dosyasındaki `case "…"` dallarından alındı (1 Ocak 2027).
+test('beceri CLI alt komutları: 1.5.18 ve 1.13.1 dökümünün tamamı sınıflanmış (kuran/değiştiren ret, okuyan serbest)', () => {
+  const DEGISTIREN = ['a', 'add', 'i', 'install', 'experimental_install', 'experimental_sync', 'migrate', 'r', 'remove', 'rm', 'sync', 'update', 'upgrade', 'use']
+  const OKUYAN = ['check', 'f', 'find', 'init', 'list', 'ls', 's', 'search']
+  for (const alt of DEGISTIREN) {
+    expect([alt, beceriKurulumuMu(`npx -y skills ${alt} x/y`)]).toEqual([alt, true])
+    expect([alt, beceriKurulumuMu(`npx -y skills@1.5.18 ${alt} x/y`)]).toEqual([alt, true])
+  }
+  for (const alt of OKUYAN) {
+    expect([alt, beceriKurulumuMu(`npx -y skills ${alt} x/y`)]).toEqual([alt, false])
+    expect([alt, beceriKurulumuMu(`npx -y skills@1.5.18 ${alt} x/y`)]).toEqual([alt, false])
+  }
+})
