@@ -14,6 +14,7 @@ Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
 - Mod API belgesi: `https://code.claude.com/docs/en/plugins/mods/reference.md`
 - Eklenti pazar yerleri: `claude plugin marketplace update` sonra `claude plugin list`
 - Eklentiyle gelen üçüncü taraf beceri: `ekip/skills/find-skills/SKILL.md` ← `vercel-labs/skills` (`skills/find-skills/SKILL.md`), alındığı commit `d39719a` (1 Ocak 2027). Haftalık takipte `main` ile karşılaştır; değiştiyse aynen kopyala ve `KAYNAK.md` tablosunu güncelle. `skills` CLI'sinin alt komutları değiştiyse `ekip/hooks/sinir.mjs` → `beceriKurulumuMu` listesine bak (1.13.1 ve Node < 22.20'de gelen 1.5.18'e göre yazıldı; dökümün tamamı `sinir.test.ts` içinde).
+- skills.sh denetim ucu (`/api/v1/skills/audit/<owner>%2F<repo>/<skill>`): belgelenmemiş, `skills` CLI kaynağından alındı. Son rapordaki "Denetim" sütunu hep "alınamadı" ya da "kayıt yok" yazıyorsa uç değişmiştir; gerçek yanıtı `curl` ile alıp `ekip.test.ts` denetim testlerini ve `denetimOzeti`ni güncelle (`KAYNAK.md` → Denetim).
 
 ## Bekleyen fırsatlar (henüz uygulanmadı)
 - ekip, KARAR: danışman (Fable) eforu 24 Aralık'ta kendiliğinden `medium` → `high` oldu. Model izcisi overview sayfasındaki "Default effort"

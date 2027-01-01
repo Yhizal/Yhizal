@@ -168,3 +168,13 @@ test('beceri CLI alt komutları: 1.5.18 ve 1.13.1 dökümünün tamamı sınıfl
     expect([alt, beceriKurulumuMu(`npx -y skills@1.5.18 ${alt} x/y`)]).toEqual([alt, false])
   }
 })
+
+test('izci notundaki inceleme komutları serbesttir: denetim ucu, arama ucu ve geçici klasöre sığ klon (proje kartı olsa da)', () => {
+  const g = 'FastAPI için beceri ara; denetimi oku, içeriği kurmadan incele'
+  for (const kart of [null, TANK]) for (const komut of [
+    'curl -s https://skills.sh/api/v1/skills/audit/jeffallan%2Fclaude-skills/embedded-systems',
+    'curl -s "https://skills.sh/api/search?q=fastapi"',
+    'git clone --depth 1 https://github.com/jeffallan/claude-skills /tmp/beceri-inceleme/claude-skills',
+    'DISABLE_TELEMETRY=1 npx -y skills find fastapi',
+  ]) expect([komut, komutDenetle({ komut, gorev: g, kart })]).toEqual([komut, null])
+})

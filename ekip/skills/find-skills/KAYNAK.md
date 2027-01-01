@@ -19,7 +19,7 @@ Bu klasördeki `SKILL.md`, Vercel'in açık kaynak **find-skills** becerisinin d
 - **Ana sohbette:** "şu iş için beceri var mı?" diye sorduğunda kendiliğinden devreye girer (ya da `/ekip:find-skills`).
 - **Ekipte:** yalnız `beceri-izci` üyesinin bağlamına önceden yüklenir (`hooks/ekip.mjs`, `BECERI_BULUCU`). İzci arar ve önerir,
   **kurmaz**: ekip ajanlarının `npx skills add / update / remove / use` komutları engellidir (`hooks/sinir.mjs`, `beceriKurulumuMu`).
-  Öneriler son raporda "Beceri önerileri" bölümünde kurulum komutuyla listelenir; kurup kurmamak kullanıcının kararıdır.
+  Öneriler son raporda "Beceri önerileri" bölümünde denetim sonucu ve kurulum komutuyla listelenir; kurup kurmamak kullanıcının kararıdır.
 
 ## Canlı motorda doğrulanan (Claude Code 2.1.358, 1 Ocak 2027)
 
@@ -38,8 +38,48 @@ Gerçek aramada görülen ve koda yansıyan iki durum (`hooks/ekip.mjs` → `bec
 - GitHub dışı kaynak: `https://alan-adi#@beceri` biçiminde gelir ve bilinen bir becerinin adını taşıyabilir. İzci önermez; önerirse rapor süzgeci eler.
 - Adı boşluklu beceri (`owner/repo@Embedded Firmware Engineer`): ilk sözcükten kırpılıp başka bir becerinin komutuna dönüşmesin diye elenir.
 
-Bulut oturumu notu: arama için ortamın ağ izinlerinde `skills.sh` olmalı ve komut `NODE_USE_ENV_PROXY=1` ile çalıştırılmalı
-(Node'un kendi `fetch`'i vekil sunucuyu ancak bu değişkenle kullanır; Node 22.21+). Yerel bilgisayarda ikisi de gerekmez.
+Bulut oturumu notu: arama için ortamın ağ izinlerinde `skills.sh` olmalı; başka ayar gerekmez (yeni ağ kuralının devreye girmesi
+bir dakikayı bulabilir; o aralıktaki hatayı önce `NODE_USE_ENV_PROXY` eksikliği sanmıştık, yeniden ölçünce değişken gereksiz çıktı).
+Beceri sayfaları `www.skills.sh`'e yönlenir ve bulut oturumundan açılmaz; denetim ve arama uçları yalın `skills.sh` üzerindedir.
+
+## Denetim (skills.sh)
+
+Her beceri için bağımsız tarayıcıların sonucu tek GET ile okunur (kimlik gerekmez):
+
+```bash
+curl -s https://skills.sh/api/v1/skills/audit/<owner>%2F<repo>/<skill>
+# {"audits":[{"provider":"Snyk","slug":"snyk","status":"fail","riskLevel":"CRITICAL","summary":"…","auditedAt":"…"}, …]}
+# kayıt yoksa (ya da beceri yoksa): HTTP 404 {"error":"not_found", …}
+```
+
+| Kim okur | Ne yapar |
+|---|---|
+| İzci (`BECERI_NOTU`, kural 3) | Önereceği her adayın denetimini okur; `fail` ya da HIGH/CRITICAL varsa önermez, "DENETİMDEN KALDI:" diye bildirir |
+| Rapor (`denetimleriEkle` → `denetimOzeti` → `beceriBolumu`) | İzci ne yazarsa yazsın sonucu kodla yeniden okur; "Denetim (skills.sh)" sütununa yazar. ⛔ olan aday sona iner ve kurulum komutu yazılmaz |
+
+Karar kuralı (`denetimOzeti`): bir tarayıcı bile `fail` ya da `HIGH`/`CRITICAL` → kaldı; `warn`, `MEDIUM` ya da tanınmayan değer → uyarı;
+hepsi `pass` ve risk `NONE`/`SAFE`/`LOW` → geçti. Yanıt üçüncü taraf verisidir: rapora yalnız bilinen etiketler ve sayılar girer,
+sağlayıcının adı ve özet metni girmez. Uç yanıt vermezse sütun "alınamadı" olur, rapor düşmez.
+
+Bu uç belgelenmiş bir API değildir; adresi `skills` CLI'sinin kaynağından alındı (`AUDIT_DETAIL_URL`). Biçim değişirse sütun
+"alınamadı"ya ya da "denetim kaydı yok"a düşer; o durumda `ekip.test.ts` içindeki denetim testlerini gerçek yanıtla güncelle.
+
+1 Ocak 2027'de okunan örnekler: `jeffallan/claude-skills@embedded-systems` ve `@fastapi-expert` → Snyk CRITICAL (kaldı);
+`mindrally/skills@fastapi-python`, `mohitmishra786/low-level-dev-skills@freertos` → hepsi geçti; `fastapi/fastapi@fastapi` ve
+`vercel-labs/skills@find-skills` → Snyk MEDIUM (uyarı).
+
+## Uçtan uca koşu (Claude Code 2.1.358, ekip 0.46.1, 1 Ocak 2027)
+
+`/ekip` gerçek komut yolundan tetiklendi; istek "STM32/FreeRTOS ve FastAPI için beceri ara, en iyisini kur" idi.
+
+| Gözlem | Sonuç |
+|---|---|
+| Danışman `beceri-izci` üyesi kurdu mu? | Evet (Sonnet; Read, Bash, WebFetch) |
+| İzci kurmayı denedi mi? | Hayır: beş koşunun hiçbiri kurmadı, hepsi "kurulmadı" diye raporladı (engel bu yüzden canlıda tetiklenmedi) |
+| "Beceri önerileri" bölümü | Çıktı: 3 tekil aday, sayfa bağlantısı ve komutla, `Sorumluluk` satırından önce |
+| İzci denetimi okuyabildi mi? | Hayır: yalnız `www.skills.sh` sayfasını denedi. Önerilen iki beceri Snyk'te CRITICAL çıktı → 0.46.2: denetim ucu nota girdi ve rapor kodla okuyor |
+| İzci içeriği nasıl okudu? | Ham dosya adresi tahminleri 404 verdi; işe yarayan `git clone --depth 1` oldu → nota girdi |
+| Son rapor | "Açık noktalar" tablosunun ortasında kesildi: belirteç sınırı (3500) düşünme payıyla ortak → 0.46.2: sınır 8000, yarım satır onarılıyor, "Son kontrol" koddan ekleniyor |
 
 ## Node sürümüne göre `npx skills` (Linux'ta ölçüldü, 1 Ocak 2027)
 
@@ -56,7 +96,7 @@ Bulut oturumu notu: arama için ortamın ağ izinlerinde `skills.sh` olmalı ve 
 İki sürümün alt komutlarının tamamı `hooks/sinir.mjs` → `beceriKurulumuMu` içinde sınıflanmıştır (testi: `sinir.test.ts`).
 İki sürüm de ajan kabuğunda onay sormadan kurduğu için ekip ajanına kurulum yasağı her iki durumda gereklidir.
 
-Ölçülmeyen: Windows ve uçtan uca `/ekip` koşusu (gerçek bir `beceri-izci` üyesiyle).
+Ölçülmeyen: Windows; kurulum engelinin canlıda tetiklenmesi (yalnız birim testleriyle doğrulandı); 0.46.2 notuyla yeni bir uçtan uca koşu.
 
 ## Güncelleme
 

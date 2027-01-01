@@ -29,13 +29,13 @@ Depo herkese açık olduğu için giriş yapmak gerekmez. Eklentiler kullanıcı
 | Ana sohbet | "React performansı için beceri var mı?" diye sor (ya da `/ekip:find-skills`) | Sen onaylarsan ana oturum kurar |
 | Ekip (`/ekip …`) | Hedefe "uygun beceri varsa bul" ekle; danışman ekibe bir `beceri-izci` üyesi koyar | Kimse: izci yalnız arar ve önerir |
 
-Ekip ajanları beceri **kuramaz** (`npx skills add / update / remove / use` engellidir): beceri, ajanın tüm yetkileriyle çalışan üçüncü taraf talimatıdır ve `skills` komutu ajan içinde çalıştığını algılayınca onay sormadan kurar. İzcinin bulduğu adaylar son raporda **Beceri önerileri** bölümünde, inceleme bağlantısı ve kurulum komutuyla listelenir. Beğendiğini proje klasöründe kendin kur:
+Ekip ajanları beceri **kuramaz** (`npx skills add / update / remove / use` engellidir): beceri, ajanın tüm yetkileriyle çalışan üçüncü taraf talimatıdır ve `skills` komutu ajan içinde çalıştığını algılayınca onay sormadan kurar. İzcinin bulduğu adaylar son raporda **Beceri önerileri** bölümünde, inceleme bağlantısı, denetim sonucu ve kurulum komutuyla listelenir. Denetim sütunu skills.sh'teki bağımsız tarayıcıların (Gen, Socket, Snyk, Runlayer, ZeroLeaks) sonucudur ve rapor yazılırken kodla okunur: ✅ hepsi geçti, ⚠️ uyarı var, ⛔ en az biri "fail" ya da HIGH/CRITICAL dedi, ❔ okunamadı ya da kayıt yok. ⛔ olan aday için kurulum komutu yazılmaz; sayfasındaki ayrıntıyı okumadan kurma. Beğendiğini proje klasöründe kendin kur:
 
 ```bash
 npx skills add <owner/repo@skill> -a claude-code --copy
 ```
 
-Gerekenler: Node.js 20 ya da üstü (`node --version`) ve skills.sh ile github.com'a internet erişimi. Node 22.20+ ise güncel araç (skills 1.13.1) gelir; Node 20–22.19'da npm kendiliğinden eski sürümü (1.5.18) seçer, arama ve kurulum onda da çalışır. Node 18'de çalışmaz (`SyntaxError … styleText`). Bulut oturumlarında iki şey daha gerekir: ortamın ağ izinlerinde `skills.sh` ve komutun başında `NODE_USE_ENV_PROXY=1` (Node'un kendi `fetch`'i vekil sunucuyu ancak bu değişkenle kullanır; Node 22.21+). İzci, arama düşerse bunu kendisi dener; ana sohbette `NODE_USE_ENV_PROXY=1 npx skills find <konu>` yaz. Becerinin kaynağı ve güncelleme adımı: `ekip/skills/find-skills/KAYNAK.md`.
+Gerekenler: Node.js 20 ya da üstü (`node --version`) ve skills.sh ile github.com'a internet erişimi. Node 22.20+ ise güncel araç (skills 1.13.1) gelir; Node 20–22.19'da npm kendiliğinden eski sürümü (1.5.18) seçer, arama ve kurulum onda da çalışır. Node 18'de çalışmaz (`SyntaxError … styleText`). Bulut oturumlarında ek olarak ortamın ağ izinlerinde `skills.sh` olmalı (izin eklendikten sonra devreye girmesi bir dakikayı bulabilir); başka ayar gerekmez. Becerinin kaynağı ve güncelleme adımı: `ekip/skills/find-skills/KAYNAK.md`.
 
 ## Claude web (claude.ai/code, bulut oturumları)
 
