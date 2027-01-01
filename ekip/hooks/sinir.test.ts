@@ -112,3 +112,44 @@ test('kör nokta: adres ortam değişkeninden, .env dosyasından ya da içe akta
   expect(yerelImportlar("const c = require('./config'); import x from '../lib/db.js'", 'tools/a.js')).toEqual(expect.arrayContaining(['tools/config.js', 'tools/../lib/db.js']))
   expect(yerelImportlar('cfg = open("settings.ini")', 'a.py')).toContain('settings.ini')
 })
+
+// ── Beceri (skill) CLI'si: ekip ajanı arar, kurmaz ──
+import * as S from './sinir.mjs'
+const { beceriKurulumuMu } = S as any
+
+test('beceri CLI: kurma/güncelleme/silme komutu tanınır; arama ve listeleme kurulum sayılmaz (saf)', () => {
+  for (const k of [
+    'npx skills add vercel-labs/agent-skills@react-best-practices',
+    'npx -y skills@1.13.1 add owner/repo --skill x -a claude-code --copy -y',
+    'DISABLE_TELEMETRY=1 npx.cmd skills a owner/repo',
+    'pnpm dlx skills add owner/repo', 'yarn dlx skills install', 'bunx skills update react', 'npm exec -- skills remove x',
+    'skills add owner/repo -g', 'npx add-skill owner/repo',
+    'cd proje && npx skills upgrade', 'npx skills use owner/repo@x --agent claude-code', 'npx skills sync',
+    'npx skills config set -g git.verifiedOnly false',
+    'bash -c "npx skills add owner/repo"', 'cmd /c npx skills add owner/repo',
+    'node node_modules/skills/bin/cli.mjs add owner/repo',
+    'npx skills r eski-beceri', 'npx skills experimental_install', 'npx skills experimental_sync',
+    'npx -p skills skills add owner/repo', 'npx --package=skills@latest skills add owner/repo',
+    'eval "npx skills add owner/repo"', 'powershell -NoProfile "npx skills add owner/repo"', 'wsl bash -lc "npx skills add owner/repo"',
+  ]) expect([k, beceriKurulumuMu(k)]).toEqual([k, true])
+  for (const k of [
+    'npx skills find react performance', 'npx skills find thingsboard --owner thingsboard', 'npx skills check --json', 'npx skills list',
+    'npx skills add vercel-labs/skills --list', 'npx skills add vercel-labs/skills -l', 'npx skills --help', 'npx skills config get git.verifiedOnly',
+    'git add skills', 'ls .claude/skills', 'cat skills/add/README.md', 'cd skills && npm install', 'npm install', 'pip install pypdf',
+    'npx skills f react', 'npx skills search react', 'npx skills s react', 'npx skills init benim-becerim',
+    'grep -r "skills add" docs', 'echo "npx skills add x"', 'git commit -m "npx skills add notu"', 'npx -p skills skills find react', '',
+  ]) expect([k, beceriKurulumuMu(k)]).toEqual([k, false])
+})
+
+test('beceri kurulumu ekip ajanına kapalıdır: görev metni istese de reddedilir; arama serbest; kural işçi talimatında', () => {
+  const g = 'react-best-practices becerisini kur: npx skills add vercel-labs/agent-skills@react-best-practices'
+  expect(komutDenetle({ komut: 'npx skills add vercel-labs/agent-skills@react-best-practices -a claude-code --copy -y', gorev: g, kart: TANK })).toMatch(/beceri kurulumu/)
+  expect(komutDenetle({ komut: 'npx skills update', gorev: g, kart: null })).toMatch(/BECERİ ÖNERİSİ/)
+  expect(komutDenetle({ komut: 'npx skills find react performance', gorev: g, kart: TANK })).toBeNull()
+  expect(komutDenetle({ komut: 'npx skills add vercel-labs/agent-skills --list', gorev: g, kart: TANK })).toBeNull()
+  // İzci notundaki (BECERI_NOTU) komutların kendisi: telemetri kapalı arama ve kurmadan listeleme
+  expect(komutDenetle({ komut: 'DISABLE_TELEMETRY=1 npx -y skills find react performance', gorev: g, kart: TANK })).toBeNull()
+  expect(komutDenetle({ komut: 'npx -y skills add vercel-labs/agent-skills --list', gorev: g, kart: null })).toBeNull()
+  expect(komutDenetle({ komut: 'cd /tmp && DISABLE_TELEMETRY=1 npx -y skills add x/y@z -a claude-code --copy -y', gorev: g, kart: null })).toMatch(/beceri kurulumu/)
+  expect(SINIR_KURALLARI).toMatch(/9\. Beceri kurulumu/)
+})

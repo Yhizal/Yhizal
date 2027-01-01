@@ -20,6 +20,23 @@ claude plugin update ekip@yusuf-mods
 
 Depo herkese açık olduğu için giriş yapmak gerekmez. Eklentiler kullanıcı hesabına ait ayarlara kurulur; her bilgisayarda bir kez yapılır.
 
+## Beceri arama (find-skills)
+
+`ekip` eklentisi, Vercel'in açık kaynak **find-skills** becerisini içinde getirir (`ekip:find-skills`; ayrı kurulum yok). Beceri, açık beceri dizininde (skills.sh) `npx skills find` ile arama yapar.
+
+| Nerede | Nasıl kullanılır | Kim kurar |
+|---|---|---|
+| Ana sohbet | "React performansı için beceri var mı?" diye sor (ya da `/ekip:find-skills`) | Sen onaylarsan ana oturum kurar |
+| Ekip (`/ekip …`) | Hedefe "uygun beceri varsa bul" ekle; danışman ekibe bir `beceri-izci` üyesi koyar | Kimse: izci yalnız arar ve önerir |
+
+Ekip ajanları beceri **kuramaz** (`npx skills add / update / remove / use` engellidir): beceri, ajanın tüm yetkileriyle çalışan üçüncü taraf talimatıdır ve `skills` komutu ajan içinde çalıştığını algılayınca onay sormadan kurar. İzcinin bulduğu adaylar son raporda **Beceri önerileri** bölümünde, inceleme bağlantısı ve kurulum komutuyla listelenir. Beğendiğini proje klasöründe kendin kur:
+
+```bash
+npx skills add <owner/repo@skill> -a claude-code --copy
+```
+
+Gerekenler: Node.js 22.20 ya da üstü (`node --version`) ve skills.sh ile github.com'a internet erişimi. Bulut oturumlarında ortamın ağ izinlerine `skills.sh` eklenmelidir; yoksa arama "ENGEL" satırıyla raporlanır. Becerinin kaynağı ve güncelleme adımı: `ekip/skills/find-skills/KAYNAK.md`.
+
 ## Claude web (claude.ai/code, bulut oturumları)
 
 Bulut oturumları kendi ortamında çalışır; senin yerel ayarlarını görmez. Eklentiyi bir projede kullanmak için o projenin deposuna `.claude/settings.json` ekle:

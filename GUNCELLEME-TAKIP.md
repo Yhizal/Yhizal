@@ -13,6 +13,7 @@ Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
 - Mod API'si: her modun `.claude-plugin/types/claude-code/index.d.ts` dosyası (Claude Code her güncellemede yeniden yazar; ilk satır sürümü söyler)
 - Mod API belgesi: `https://code.claude.com/docs/en/plugins/mods/reference.md`
 - Eklenti pazar yerleri: `claude plugin marketplace update` sonra `claude plugin list`
+- Eklentiyle gelen üçüncü taraf beceri: `ekip/skills/find-skills/SKILL.md` ← `vercel-labs/skills` (`skills/find-skills/SKILL.md`), alındığı commit `d39719a` (1 Ocak 2027). Haftalık takipte `main` ile karşılaştır; değiştiyse aynen kopyala ve `KAYNAK.md` tablosunu güncelle. `skills` CLI'sinin alt komutları değiştiyse `ekip/hooks/sinir.mjs` → `beceriKurulumuMu` listesine bak (1.13.1'e göre yazıldı).
 
 ## Bekleyen fırsatlar (henüz uygulanmadı)
 - ekip, KARAR: danışman (Fable) eforu 24 Aralık'ta kendiliğinden `medium` → `high` oldu. Model izcisi overview sayfasındaki "Default effort"

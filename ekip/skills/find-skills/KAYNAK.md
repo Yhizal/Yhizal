@@ -1,0 +1,33 @@
+# find-skills — kaynak ve güncelleme notu
+
+Bu klasördeki `SKILL.md`, Vercel'in açık kaynak **find-skills** becerisinin değiştirilmemiş kopyasıdır.
+
+| | |
+|---|---|
+| Kaynak depo | https://github.com/vercel-labs/skills |
+| Dosya | `skills/find-skills/SKILL.md` |
+| Alındığı commit | `d39719a60cc463f507bec94c362b15b2bdd08a4e` |
+| Alındığı tarih | 2027-01-01 |
+| SHA-256 (SKILL.md) | `f519e586c7ddcb05ef62f226f09467e2a4beeb948f120ba55b97f6c8bc2c1325` |
+| Lisans | MIT — Copyright (c) 2026 Vercel, Inc. (`LICENSE` dosyası yanında) |
+| Kullandığı araç | `npx skills` (npm paketi `skills`; Node.js 22.20 ve üstü ister) |
+
+## Neden eklentinin içinde?
+
+`ekip` eklentisiyle birlikte gelir; ayrı kurulum gerekmez. Claude Code'da adı `ekip:find-skills` olur:
+
+- **Ana sohbette:** "şu iş için beceri var mı?" diye sorduğunda kendiliğinden devreye girer (ya da `/ekip:find-skills`).
+- **Ekipte:** yalnız `beceri-izci` üyesinin bağlamına önceden yüklenir (`hooks/ekip.mjs`, `BECERI_BULUCU`). İzci arar ve önerir,
+  **kurmaz**: ekip ajanlarının `npx skills add / update / remove / use` komutları engellidir (`hooks/sinir.mjs`, `beceriKurulumuMu`).
+  Öneriler son raporda "Beceri önerileri" bölümünde kurulum komutuyla listelenir; kurup kurmamak kullanıcının kararıdır.
+
+## Güncelleme
+
+`SKILL.md` elle düzenlenmez; yukarı akıştaki dosya aynen kopyalanır ve bu tablodaki commit, tarih ve SHA-256 güncellenir:
+
+```bash
+curl -sSo ekip/skills/find-skills/SKILL.md https://raw.githubusercontent.com/vercel-labs/skills/main/skills/find-skills/SKILL.md
+sha256sum ekip/skills/find-skills/SKILL.md
+```
+
+Ekibe özgü kurallar (kurma, soru sorma, gizlilik, rapor biçimi) `SKILL.md`'de değil, `hooks/ekip.mjs` içindeki `BECERI_NOTU`'ndadır.

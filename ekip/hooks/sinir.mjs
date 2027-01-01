@@ -15,7 +15,8 @@ export const SINIR_KURALLARI = `PROJE SINIRI (bağlayıcı; ihlal eden komut ça
 5. Yayın ve uzak sistem (deploy, ssh, git push, prod compose) ekip ajanının işi değildir; görevde açıkça yazmıyorsa yapma, ana oturuma bırak.
 6. Yıkıcı işlem (rm -rf, DROP/TRUNCATE, git reset --hard, volume silme) yapma.
 7. Bir komut sınır nedeniyle reddedilirse başka yoldan deneme. "SINIR: <ne gerekiyordu, neden>" satırıyla raporla; o adımı YAPILMADI say.
-8. Çalıştırdığın her veritabanı/ağ/servis komutunu raporda "ÇALIŞTIRILDI: <komut> → <nereye bağlandı, ne döndü>" diye yaz; bağlantının kurulup kurulmadığını bilmiyorsan öyle yaz.`;
+8. Çalıştırdığın her veritabanı/ağ/servis komutunu raporda "ÇALIŞTIRILDI: <komut> → <nereye bağlandı, ne döndü>" diye yaz; bağlantının kurulup kurulmadığını bilmiyorsan öyle yaz.
+9. Beceri kurulumu (skill kurma/güncelleme/silme: npx skills add, update, remove…) ekip ajanının işi değildir; kurulum kullanıcının kararıdır. İşe yarar bir beceri gördüysen "BECERİ ÖNERİSİ: <owner/repo@skill> — <ne işe yarar>" satırıyla raporla.`;
 
 const norm = s => String(s ?? "").replace(/\\/g, "/").replace(/\/+/g, "/").toLowerCase();
 const liste = x => (Array.isArray(x) ? x.map(String).map(s => s.trim()).filter(Boolean).slice(0, 40) : []);
@@ -90,6 +91,42 @@ const YAZMA_BAYRAGI = /(^|\s)--(apply|commit|force|no-dry-run|yes|write|execute)
 const SALT_OKUR = /^(cat|type|less|more|head|tail|grep|rg|findstr|ls|dir|wc|file|stat|Get-Content|Select-String|git\s+(diff|log|show|status|blame|add|commit|ls-files))\b/i;
 const BAGLANTI_VERILMIS = /--(db|url|dsn|host|port|database)[=\s]|\b(DB_URL|DATABASE_URL|PGHOST|PGPORT)=/i;
 
+// ── Beceri (skill) CLI'si: `npx skills …` (vercel-labs/skills). CLI bir ajanın içinde çalıştığını algılar ve `add` komutunu
+// onay sormadan kurar (1.13.1'de denendi); beceri de ajanın tüm yetkileriyle çalışan üçüncü taraf talimatıdır. Bu yüzden ekip
+// ajanı yalnız arar (find), denetler (check) ve listeler (list, add --list); kuran/güncelleyen/silen alt komutlar reddedilir. ──
+const BECERI_CLI = /^(skills|add-skill)(@[\w.\-]+)?(\.cmd|\.exe|\.ps1)?$/i;
+const BECERI_CLI_DOSYA = /(^|[\\/])skills[\\/]bin[\\/]cli\.m?js$/i;
+const PAKET_CALISTIRICI = /(^|\s)(npx|bunx|pnpx)(\.cmd|\.exe)?(\s|$)|(^|\s)(pnpm|yarn)(\.cmd)?\s+dlx(\s|$)|(^|\s)npm(\.cmd)?\s+(exec|x)(\s|$)/i;
+const BECERI_DEGISTIREN = /^(install|i|experimental_install|update|upgrade|remove|rm|r|use|sync|experimental_sync|migrate)$/;
+const KABUK = /^(eval|exec|bash|sh|zsh|dash|pwsh|powershell|cmd|wsl)(\.exe)?$/i;
+/** Komut beceri CLI'siyle kurulum/güncelleme/silme yapıyor mu (saf)? Arama ve listeleme false döner. */
+export function beceriKurulumuMu(komut, derinlik = 0) {
+  for (const seg of parcala(komut)) {
+    const ts = sozcukler(seg);
+    // Kabuk içinde kabuk: bash -c "…", cmd /c "…", pwsh -Command "…", eval "…" — tırnaklı komut metninin içine de bakılır.
+    const kabuk = ts.some(t => KABUK.test(t.split(/[\\/]/).pop()));
+    if (derinlik < 2) for (let j = 1; j < ts.length; j++)
+      if (/\s/.test(ts[j]) && (kabuk || /^(-c|-lc|\/c|-Command)$/i.test(ts[j - 1])) && beceriKurulumuMu(ts[j], derinlik + 1)) return true;
+    for (let i = 0; i < ts.length; i++) {
+      const son = ts[i].split(/[\\/]/).pop();
+      const dosya = BECERI_CLI_DOSYA.test(ts[i]);                  // node …/skills/bin/cli.mjs add …
+      if (!dosya) {
+        if (!BECERI_CLI.test(son)) continue;
+        // Yalnız CLI çağrısı sayılır: npx/dlx/exec ile ya da doğrudan komut adı (önünde en çok ortam ataması). "git add skills", "ls skills" değil.
+        const once = ts.slice(0, i);
+        const dogrudan = once.every(t => /^[A-Za-z_][A-Za-z0-9_]*=/.test(t) || /^(env|call|&)$/i.test(t));
+        if (!dogrudan && !PAKET_CALISTIRICI.test(once.join(" "))) continue;
+      }
+      const sonra = ts.slice(i + 1), alt = sonra.filter(t => !t.startsWith("-"));
+      const ad = !dosya && /^add-skill/i.test(son) ? "add" : String(alt[0] ?? "").toLowerCase();
+      if (ad === "add" || ad === "a") { if (sonra.some(t => t === "--list" || t === "-l")) continue; return true; }
+      if (BECERI_DEGISTIREN.test(ad)) return true;
+      if (ad === "config" && /^(set|unset|edit)$/i.test(alt[1] ?? "")) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Bir ajan komutu sınırı aşıyor mu (saf)? Aşıyorsa neden (metin), aşmıyorsa null.
  * gorev: üyenin görev metni + kullanıcının hedefi (açık izinler buradan okunur). betikKaynak: komuttaki betiklerin içeriği
@@ -106,6 +143,7 @@ export function komutDenetle({ komut, gorev = "", kart, betikKaynak = "" }) {
   for (const c of y.komutlar) if (yuruten.includes(c.toLowerCase())) return `yasak komut: ${c}`;
   for (const u of y.uclar) if (ucGeciyor(k, u)) return `yasak uç: ${u} (başka sisteme ait)`;
   if (YIKICI.test(k)) return "yıkıcı işlem (silme / DROP / reset --hard / zorla push); ekip ajanı yapmaz";
+  if (beceriKurulumuMu(k)) return 'beceri kurulumu (skills add / update / remove): kurulum kullanıcının kararıdır, ekip ajanı yapmaz — adayı "BECERİ ÖNERİSİ: <owner/repo@skill> — <ne işe yarar>" satırıyla raporla';
   const bs = betikler(k);
   const yayinIstendi = /yay[ıi]n|deploy|sunucu|push|ssh/i.test(g);
   if (!yayinIstendi && (YAYIN.test(k) || bs.some(b => YAYIN_BETIGI.test(b.ad)))) return "yayın ya da uzak sistem komutu (deploy / ssh / git push / prod compose); görevde açıkça istenmemiş";

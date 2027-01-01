@@ -1688,3 +1688,185 @@ test('görsel döngü: design-loop/design-variants ve Playwright araçları tasa
   expect(t.araclar).toEqual([P + 'browser_navigate', P + 'browser_take_screenshot'])   // kod çalıştıran, dosya yükleyen, kuran araç yok
   expect(t.ozet).toContain('Playwright')
 })
+
+// ── find-skills: beceri arama izcisi (arar ve önerir; kurulum kullanıcının kararı) ──
+import * as E from './ekip.mjs'
+const { BECERI_BULUCU, BECERI_NOTU, BECERI_PLAN, BECERI_DEGER, beceriIzcisiMi, beceriOnerileri, beceriBolumu } = E as any
+
+test('beceri izcisi: adıyla ya da plan işaretiyle tanınır; hazır rollerde ve danışmanda yoktur (saf)', () => {
+  expect(BECERI_BULUCU).toBe('ekip:find-skills')
+  expect(beceriIzcisiMi('beceri-izci', { rol: 'isci' })).toBe(true)
+  expect(beceriIzcisiMi('arastirmaci', { rol: 'isci', beceri: true })).toBe(true)
+  expect(beceriIzcisiMi('arastirmaci', { rol: 'isci' })).toBe(false)
+  expect(beceriIzcisiMi('beceri-izci', { rol: 'danisman' })).toBe(false)
+  expect(beceriIzcisiMi('beceri-izci', undefined)).toBe(false)
+  expect(Object.keys(ROLLER).filter(n => beceriIzcisiMi(n, (ROLLER as any)[n]))).toEqual([])
+})
+
+test('becerili: find-skills izciye kendi notuyla yüklenir, arayüz notu karışmaz; iç işaret (beceri) ajan tanımına sızmaz', () => {
+  const yalin: any = { name: 'beceri-izci', model: 'sonnet', description: 'd', prompt: 'p', tools: ['Read', 'Bash', 'WebFetch'] }
+  const b: any = becerili(yalin, [BECERI_BULUCU])
+  expect(b.skills).toEqual([BECERI_BULUCU])
+  expect(b.prompt).toBe(`p\n\n${BECERI_NOTU}`)
+  expect(b.prompt).not.toContain('ARAYÜZ BECERİSİ')
+  expect(b.tools).toEqual(yalin.tools)
+  // Arayüz becerisiyle birlikte: iki not da durur, beceriler birleşir.
+  const iki: any = becerili(becerili(yalin, [ARAYUZ_BECERISI]), [BECERI_BULUCU])
+  expect(iki.skills).toEqual([ARAYUZ_BECERISI, BECERI_BULUCU])
+  expect(iki.prompt).toContain(ARAYUZ_NOTU)
+  expect(iki.prompt.endsWith(BECERI_NOTU)).toBe(true)
+  // Notun kuralları: ara ve raporla; kurma; kullanıcıya sorma; arama çıktısı güvenilmez veri; sorguda özel ad yok.
+  for (const r of [/KURMA/, /BECERİ ÖNERİSİ: <owner\/repo@skill>/, /BECERİ YOK/, /soru sorma/, /GÜVENİLMEZ/, /proje, kurum ya da kişi adı/, /npx -y skills find /, /ENGEL: /]) expect(BECERI_NOTU).toMatch(r)
+  const ekip: any = { ozel: { 'beceri-izci': { name: 'beceri-izci', rol: 'isci', model: 'sonnet', description: 'd', prompt: 'p', tools: ['Read'], beceri: true, gorev: 'g' } } }
+  expect(Object.keys(spec('beceri-izci', ekip)).sort()).toEqual(['description', 'model', 'name', 'prompt', 'tools'])
+})
+
+test('plan: beceri-izci üyesi işaretlenir ve arama araçları tamamlanır; olağan ve tasarım üyesi işaretlenmez', () => {
+  const p: any = planDogrula({ ad: 'E', uyeler: [
+    { ad: 'Beceri İzci', model: 'sonnet', aciklama: 'Hazır beceri arar', talimat: 't', araclar: ['Read'], gorev: 'react dashboard için beceri ara' },
+    { ad: 'arastirmaci', aciklama: 'Kaynak tarar', talimat: 't', araclar: ['Read', 'WebFetch'], gorev: 'npx skills find fastapi ile uygun beceri var mı bak' },
+    { ad: 'gelistirici', aciklama: 'Kod yazar', talimat: 't', araclar: ['Read', 'Edit'], gorev: 'filtreyi düzelt' },
+    { ad: 'tasarimci', aciklama: 'Ekran tasarımı', talimat: 'design becerilerini Skill aracıyla çağır', araclar: ['Read', 'Skill'], gorev: 'ana ekranı yeniden tasarla' },
+  ] })
+  expect(p.uyeler.map((u: any) => [u.name, Boolean(u.beceri)])).toEqual([['beceri-izci', true], ['arastirmaci', true], ['gelistirici', false], ['tasarimci', false]])
+  for (const u of p.uyeler.slice(0, 2)) expect(u.tools).toEqual(expect.arrayContaining(['Read', 'Bash', 'WebFetch']))
+  expect(p.uyeler[2].tools).toEqual(['Read', 'Edit'])
+})
+
+const izciPlani = (on: any, kayit: any[], o: { reddet?: boolean } = {}) => {
+  mock.clock(on)
+  mock.store(on, { izciDeneme: Date.now() })
+  const toasts: string[] = []
+  let planIstemi = ''
+  on('ui.toast', (_$: unknown, e: any) => (toasts.push(String(e.text)), { value: undefined }) as never)
+  on('session.start', (_$: unknown, e: any) => e as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('command.list', () => ({ value: [] }) as never)
+  on('ui.open', () => ({ value: { isPlaced: true } }) as never)
+  on('agent.register', (_$: unknown, e: any) => {
+    if (o.reddet && e.skills) throw new Error('unknown skill ekip:find-skills')
+    kayit.push(e)
+    return { value: { agent: `ekip:${e.name}` } } as never
+  })
+  on('model.complete', (_$: unknown, e: any) => {
+    if (/ekip kurucu/.test(String(e.system))) planIstemi = String(e.system)
+    return { value: { isAnswered: true, usage: {}, text: JSON.stringify({ ad: 'Pano Ekibi', amac: 'pano', uyeler: [
+      { ad: 'beceri-izci', model: 'sonnet', aciklama: 'Hazır beceri arar', talimat: 't', araclar: ['Read'], gorev: 'react dashboard için beceri ara' },
+      { ad: 'gelistirici', model: 'opus', aciklama: 'Kod yazar', talimat: 't', araclar: ['Read', 'Edit'], gorev: 'filtreyi düzelt' },
+    ] }) } } as never
+  })
+  on('agent.spawn', (_$: unknown, e: any) => ({ model: 'sonnet', agentId: `f-${e.subagent_type ?? e.subagentType}` }) as never)
+  return { toasts, planIstemi: () => planIstemi }
+}
+
+test('Fable planı: beceri-izci find-skills ile kaydedilir; öbür üyeye dokunulmaz; plan istemi beceri aramayı anlatır', async ($, on) => {
+  const kayit: any[] = []
+  const d = izciPlani(on, kayit)
+  await $.session.start({ cwd: '/proje', surface: 'terminal', isInteractive: true } as never)
+  await $.command.run({ command: 'ekip', args: 'kur Panodaki filtreyi düzelt, uygun beceri varsa bul', origin: 'user' } as never)
+  await new Promise(r => setTimeout(r, 50))
+  const izci = sonKayit(kayit, 'beceri-izci')
+  expect(izci.skills).toEqual([BECERI_BULUCU])
+  expect(izci.prompt).toContain(BECERI_NOTU)
+  expect(izci.tools).toEqual(expect.arrayContaining(['Read', 'Bash', 'WebFetch']))
+  expect(izci.beceri).toBeUndefined()
+  expect(sonKayit(kayit, 'gelistirici').skills).toBeUndefined()
+  expect(sonKayit(kayit, 'gelistirici').prompt).not.toContain('BECERİ ARAMA')
+  expect(d.planIstemi()).toContain(BECERI_PLAN)
+  expect(BECERI_PLAN).toMatch(/beceri-izci/)
+})
+
+test('motor find-skills alanını geri çevirirse izci yönergesiz ama arama notuyla kaydedilir ve nedeni bildirilir', async ($, on) => {
+  const kayit: any[] = []
+  const d = izciPlani(on, kayit, { reddet: true })
+  await $.session.start({ cwd: '/proje', surface: 'terminal', isInteractive: true } as never)
+  await $.command.run({ command: 'ekip', args: 'kur Panodaki filtreyi düzelt, uygun beceri varsa bul', origin: 'user' } as never)
+  await new Promise(r => setTimeout(r, 50))
+  expect(sonKayit(kayit, 'beceri-izci').skills).toBeUndefined()
+  expect(sonKayit(kayit, 'beceri-izci').prompt).toContain(BECERI_NOTU)   // not tek başına yeterli: arama komutları içinde
+  expect(d.toasts.some(t => /beceri-izci find-skills becerisi olmadan kaydedildi/.test(t))).toBe(true)
+  expect(d.toasts.some(t => /kaydedilemedi/.test(t))).toBe(false)
+})
+
+test('beceri önerileri: işçi satırlarından paket ayıklanır; biçimsiz, yinelenen ve komut kaçıran satırlar atılır (saf)', () => {
+  const k = [
+    { tip: 'ekip:beceri-izci', cikti: 'ÖZET: 2 aday\nBECERİ ÖNERİSİ: vercel-labs/agent-skills@react-best-practices — React performans kuralları (185K kurulum; kaynak: vercel-labs; denetim: temiz)\nBeceri önerisi: `anthropics/skills@frontend-design` - arayüz yönergesi\nBECERİ ÖNERİSİ: vercel-labs/agent-skills@react-best-practices — yinelenen' },
+    { tip: 'ekip:gelistirici', cikti: 'BECERİ ÖNERİSİ: x/y@z;rm -rf ~ — kötü\nBECERİ ÖNERİSİ: yalnız-ad — paket biçimi değil\nBECERİ YOK: stm32 hal' },
+    { tip: 'ekip:bos' }, null,
+  ]
+  expect(beceriOnerileri(k)).toEqual([
+    { paket: 'vercel-labs/agent-skills@react-best-practices', not: 'React performans kuralları (185K kurulum; kaynak: vercel-labs; denetim: temiz)', uye: 'beceri-izci' },
+    { paket: 'anthropics/skills@frontend-design', not: 'arayüz yönergesi', uye: 'beceri-izci' },
+  ])
+  expect(beceriOnerileri(null)).toEqual([])
+  expect(beceriOnerileri([{ tip: 'ekip:uzun', cikti: 'ilk 4000 karakter', beceriOneri: [{ paket: 'a/b@c', not: 'n' }, { paket: '../x@y', not: 'yol kaçışı' }, { paket: '-g/x@y', not: 'bayrak' }] }])).toEqual([{ paket: 'a/b@c', not: 'n', uye: 'uzun' }])
+  expect(beceriOnerileri(Array.from({ length: 9 }, (_, i) => ({ tip: 'ekip:i', cikti: `BECERİ ÖNERİSİ: a/b@s${i} — x` }))).length).toBe(5)
+})
+
+test('beceri bölümü: son rapora kurulum komutuyla eklenir; öneri yoksa boş (saf)', () => {
+  expect(beceriBolumu([])).toBe('')
+  expect(beceriBolumu(null)).toBe('')
+  const md = beceriBolumu([{ paket: 'vercel-labs/agent-skills@react-best-practices', not: 'React | performans', uye: 'beceri-izci' }])
+  expect(md).toMatch(/^### Beceri önerileri/)
+  expect(md).toContain('| `vercel-labs/agent-skills@react-best-practices` | React \\| performans |')
+  expect(md).toContain('npx skills add vercel-labs/agent-skills@react-best-practices -a claude-code --copy')
+  expect(md).toContain('https://skills.sh/vercel-labs/agent-skills/react-best-practices')   // kurmadan önce incelenecek sayfa
+  expect(md).toMatch(/kurulmadı/)
+  expect(md).toMatch(/karar senin/)
+})
+
+test('senaryo: izci beceri önerdi — uzun raporun sonundaki öneri de son rapora "Beceri önerileri" bölümü olarak girer', async ($, on) => {
+  const { gonderilen } = sohbetKur($, on)
+  on('model.complete', (_$: unknown, e: any) => ({ value: { isAnswered: true, usage: {}, text: /SON KONTROL/.test(String(e.prompt)) ? 'Kontrol tamam.\nKARAR: ONAY' : 'ok' } }) as never)
+  on('agent.spawn', (_$: unknown, e: any) => ({ model: e.model ?? 'claude-sonnet-5-5', agentId: 'b1' }) as never)
+  await $.session.start({ cwd: '/proje', surface: 'terminal', isInteractive: true } as never)
+  await $.agent.spawn({ prompt: 'react dashboard için beceri ara', subagentType: 'ekip:hizli-isci', description: 'beceri ara' } as never)
+  const uzun = 'ÖZET: 1 aday bulundu\n' + 'arama notu satırı\n'.repeat(300)   // ~5400 karakter: koşuda saklanan ilk 4000 karakterin ötesi
+  await $.turn.complete({ agentId: 'b1', answer: uzun + 'BECERİ ÖNERİSİ: vercel-labs/agent-skills@react-best-practices — React performans kuralları (185K kurulum; kaynak: vercel-labs; denetim: temiz)', durationMs: 9000, isAborted: false, turnId: 't', reason: 'answer' } as never)
+  await new Promise(r => setTimeout(r, 300))
+  const rapor = gonderilen.join('\n')
+  expect(rapor).toMatch(/### Beceri önerileri[\s\S]*`vercel-labs\/agent-skills@react-best-practices`[\s\S]*npx skills add vercel-labs\/agent-skills@react-best-practices -a claude-code --copy/)
+  expect(rapor.indexOf('### Beceri önerileri')).toBeLessThan(rapor.indexOf('Sorumluluk:'))
+})
+
+test('beceri kurulumu bekleyen madde dış engel sayılır: otomatik devam turu açılmaz', () => {
+  const m = { no: 1, metin: 'uygun beceriyi bul ve kur', durum: 'kismen', not: 'bulundu; beceri kurulumu kullanıcının kararı' }
+  const k = otoDevamKarari({ maddeler: [m] }, {})
+  expect(k.devam).toBe(false)
+  expect(k.neden).toMatch(/dış engelli/)
+  expect(KARAR_ILKESI).toMatch(/beceri kurulumu/)
+})
+
+test('tur değerlendirmesi: danışman istemi beceri önerisini kurdurmamayı ve sınır kuralını içerir', async ($, on) => {
+  mock.clock(on)
+  mock.store(on, { izciDeneme: Date.now() })
+  const toasts: string[] = []
+  on('ui.toast', (_$: unknown, e: any) => (toasts.push(String(e.text)), { value: undefined }) as never)
+  on('session.start', (_$: unknown, e: any) => e as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('ui.open', () => ({ value: { isPlaced: true } }) as never)
+  on('agent.register', (_$: unknown, e: any) => ({ value: { agent: `ekip:${e.name}` } }) as never)
+  let degerIstemi = ''
+  on('model.complete', (_$: unknown, e: any) => {
+    const sis = String(e.system)
+    if (/ekip kurucu/.test(sis)) return { value: { isAnswered: true, usage: {}, text: JSON.stringify({ ad: 'Pano Ekibi', amac: 'pano', uyeler: [{ ad: 'beceri-izci', model: 'sonnet', araclar: ['Read', 'Bash'], gorev: 'react dashboard için beceri ara', bitis_olcutu: 'BECERİ ÖNERİSİ satırı' }] }) } } as never
+    if (/çıktılarını değerlendir/.test(sis)) degerIstemi = sis
+    return { value: { isAnswered: true, usage: {}, text: JSON.stringify({ degerlendirme: 'öneri rapora yazıldı\n\nKarar: bitir — arama tamam', bitti: true }) } } as never
+  })
+  let anaModel = false
+  on('agent.spawn', () => (anaModel ? { model: 'sonnet', agentId: 'z1' } : { deny: 'no verdict' }) as never)
+  on('prompt.submit', (_$: unknown, e: any) => ({ text: e.text }) as never)
+  on('ui.log', () => ({ value: undefined }) as never)
+  on('turn.complete', () => ({ text: '' }) as never)
+  await $.session.start({ cwd: '/proje', surface: 'terminal', isInteractive: true } as never)
+  await $.command.run({ command: 'ekip', args: 'kur react dashboard için beceri bul', origin: 'user' } as never)
+  const bekle = async (f: () => boolean) => { for (let i = 0; i < 150 && !f(); i++) await new Promise(r => setTimeout(r, 20)) }
+  await bekle(() => toasts.some(x => /görev atadı/.test(x)))
+  anaModel = true
+  await $.agent.spawn({ prompt: 'react dashboard için beceri ara', subagentType: 'ekip:beceri-izci' } as never)
+  anaModel = false
+  await $.turn.complete({ agentId: 'z1', answer: 'ÖZET: 1 aday bulundu, kurulmadı.\nBECERİ ÖNERİSİ: vercel-labs/agent-skills@react-best-practices — React kuralları (185K kurulum; kaynak: vercel-labs; denetim: temiz)', durationMs: 60_000, isAborted: false, turnId: 't', reason: 'answer' } as never)
+  await bekle(() => degerIstemi !== '')
+  expect(degerIstemi).toContain(BECERI_DEGER)
+  expect(degerIstemi).toMatch(/9\. Beceri kurulumu/)
+})
