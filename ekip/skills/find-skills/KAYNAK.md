@@ -68,6 +68,11 @@ Bu uç belgelenmiş bir API değildir; adresi `skills` CLI'sinin kaynağından a
 `mindrally/skills@fastapi-python`, `mohitmishra786/low-level-dev-skills@freertos` → hepsi geçti; `fastapi/fastapi@fastapi` ve
 `vercel-labs/skills@find-skills` → Snyk MEDIUM (uyarı).
 
+Canlı doğrulama (Claude Code 2.1.358, 1 Ocak 2027): gönderilen `denetimleriEkle` kodu geçici bir sonda modla gerçek motorda ve gerçek
+uçla çalıştırıldı (model çağrısı yok; sonda sonra silindi). `$.http.fetch` → HTTP 200, `application/json`; beş aday birlikte 0,4 sn'de
+okundu; sonuçlar yukarıdaki örneklerle aynı çıktı (ikisi kaldı, ikisi geçti, olmayan beceri "denetim kaydı yok"). Ulaşılamayan adreste
+çağrı hata fırlatıyor (`ENOTFOUND`), kod bunu yakalayıp sütuna "alınamadı" yazıyor.
+
 ## Uçtan uca koşu (Claude Code 2.1.358, ekip 0.46.1, 1 Ocak 2027)
 
 `/ekip` gerçek komut yolundan tetiklendi; istek "STM32/FreeRTOS ve FastAPI için beceri ara, en iyisini kur" idi.
@@ -96,7 +101,8 @@ Bu uç belgelenmiş bir API değildir; adresi `skills` CLI'sinin kaynağından a
 İki sürümün alt komutlarının tamamı `hooks/sinir.mjs` → `beceriKurulumuMu` içinde sınıflanmıştır (testi: `sinir.test.ts`).
 İki sürüm de ajan kabuğunda onay sormadan kurduğu için ekip ajanına kurulum yasağı her iki durumda gereklidir.
 
-Ölçülmeyen: Windows; kurulum engelinin canlıda tetiklenmesi (yalnız birim testleriyle doğrulandı); 0.46.2 notuyla yeni bir uçtan uca koşu.
+Ölçülmeyen: Windows; kurulum engelinin canlıda tetiklenmesi (yalnız birim testleriyle doğrulandı); 0.46.2'nin izci notuyla yeni bir
+uçtan uca koşu (izcinin denetimi kendisinin okuyup okumadığı) ve 8000 sınırıyla yazılmış gerçek bir son rapor.
 
 ## Güncelleme
 
