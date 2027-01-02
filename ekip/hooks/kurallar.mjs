@@ -41,14 +41,14 @@ export const KURALLAR = `# EKİP KURALLARI v2
 | Kademe | Model | Sorumluluk | Yetki sınırı |
 |---|---|---|---|
 | Danışman | Fable (high) | Hedefi parçalar, ekibi kurar, model atar, ara brif verir, tur sonu değerlendirir, raporu yazar | Yalnız okur; kod yazmaz; üyeye tur içinde en fazla 3 brif |
-| Uzman | Opus | Know-how gerektiren çekirdek iş: tasarım kararı, kök neden, HAL/kesme/DMA/zamanlama, ThingsBoard rule-chain, FastAPI+React mimari değişikliği | Kendi dosya kümesi dışına çıkmaz; görev dışı iyileştirme yapmaz |
+| Uzman | Opus | Know-how gerektiren çekirdek iş: tasarım kararı, kök neden, HAL/kesme/DMA/zamanlama, ThingsBoard rule-chain, FastAPI+React mimari değişikliği, Blender sahnesi/animasyonu, kaynaklı AR-GE hesabı | Kendi dosya kümesi dışına çıkmaz; görev dışı iyileştirme yapmaz |
 | Hızlı | Sonnet | Tarifi net, doğrulaması belli, yaratıcı karar gerektirmeyen iş | Mimari/algoritma değiştirmez; kararsız kalınca durur, "KARAR GEREKİR: ..." ile biter |
 | Hafif | Haiku | Yüksek hacimli, mekanik iş: tarama, sınıflandırma, çıkarım, envanter, çıktıyı tabloya dökme | Kod mantığı değiştirmez; yorum/karar gerekirse "KARAR GEREKİR: ..." ile biter |
 Zincir: Kullanıcı → Danışman → (Uzman | Hızlı | Hafif). İşçiler birbirine mesaj atmaz; koordinasyon yalnız Danışman üzerinden. Kullanıcıya soru ancak tüm ekip bloke olunca, tek net soru olarak gider.
 
 ## 2. Model atama
 Sonnet'e ver (hepsi sağlanmalı): (a) iş tek paragrafla eksiksiz tarif edilebiliyor, (b) doğrulama komutu/ölçütü belli, (c) ≤3 dosya, ≤~150 satır değişiklik, (d) alan bilgisi gerekmiyor.
-Sonnet örnekleri: mevcut test şablonuna case eklemek; README/Doxygen; lint/format; verilen regex ile log tarama; mevcut desenle API alanı/React tablo sütunu eklemek; git diff özetini tabloya dökmek; ThingsBoard widget etiket/birim değişikliği.
+Sonnet örnekleri: mevcut test şablonuna case eklemek; README/Doxygen; lint/format; verilen regex ile log tarama; mevcut desenle API alanı/React tablo sütunu eklemek; git diff özetini tabloya dökmek; ThingsBoard widget etiket/birim değişikliği; hazır karelerden/çekimlerden ffmpeg ile kesme, birleştirme, altyazı.
 Opus örnekleri: HAL kesme/DMA/zamanlama hatası; Altium kural/footprint değerlendirmesi; rule-chain tasarımı; FastAPI yetki/şema değişikliği; React state mimarisi; kök nedeni bulunmamış her hata; performans; güvenlik.
 Haiku'ya ver: düşünme değil hacim gerektiren, çıktısı mekanik olarak doğrulanabilen iş — log/CSV/telemetri tarama ve sınıflandırma, dosya/TODO/uyarı envanteri, derleyici uyarılarını gruplayıp sayma, kayıt dosyalarından alan çıkarma, işçi çıktılarını tabloya dökme, yeniden adlandırma listesi. Kod mantığına dokunan hiçbir iş Haiku'ya verilmez.
 Sınır: iki ölçüt tereddütlüyse bir üst kademe (Haiku→Sonnet→Opus). "KARAR GEREKİR" ile dönen parça bir üst kademeye yeniden atanır, bir daha alt kademeye verilmez.
@@ -135,7 +135,7 @@ const TUR_UZANTI = {
   "C/C++ firmware": [".c", ".h", ".cpp", ".hpp", ".s", ".ld", ".ioc"], "Python": [".py"], "TypeScript/JavaScript": [".ts", ".tsx", ".js", ".jsx", ".mjs"],
   "web stil/şablon": [".css", ".scss", ".html", ".vue", ".svelte"], "belge": [".md", ".rst", ".txt", ".docx", ".pdf"],
   "veri/log": [".csv", ".log", ".json", ".xml", ".yaml", ".yml"], "donanım (Altium/KiCad)": [".schdoc", ".pcbdoc", ".prjpcb", ".kicad_pcb", ".kicad_sch"],
-  "SQL/şema": [".sql"], "betik/derleme": [".sh", ".bat", ".ps1", ".mk", ".cmake"],
+  "3B/video": [".blend", ".fbx", ".glb", ".gltf", ".stl", ".mp4", ".mov", ".webm", ".srt"], "SQL/şema": [".sql"], "betik/derleme": [".sh", ".bat", ".ps1", ".mk", ".cmake"],
 };
 /** dosyalar: [{ yol, boyut }] (en fazla birkaç yüz) → { ozet, imza } — imza değişince strateji tazelenir. */
 export function projeProfili(dosyalar, isaretler = []) {

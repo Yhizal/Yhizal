@@ -38,7 +38,7 @@ const GLIF = {
 };
 const ROL_IKON = { "kod-inceleyici": "ara", "test-yazici": "test", "hizli-isci": "cark", "hafif-isci": "liste", dokumantasyoncu: "belge",
   "firmware-analist": "cip", "arayuz-gelistirici": "pencere", "model-izci": "kure", "general-purpose": "yildiz", denetmen: "ara",
-  "belge-duzen": "belge", envanter: "liste", tasarimci: "pencere" };
+  "belge-duzen": "belge", envanter: "liste", tasarimci: "pencere", "blender-uzmani": "kure", "video-uretici": "pencere", "arge-arastirmaci": "ara" };
 /** Üyenin ikonu: bitti ✓, hata ✕, çalışırken o anki araç, yoksa rolü. */
 export function ikonSec(u) {
   if (u.durum === "bitti") return "check";

@@ -22,6 +22,24 @@ claude plugin update kota-cubugu@yusuf-mods
 
 Depo herkese açık olduğu için giriş yapmak gerekmez. Eklentiler kullanıcı hesabına ait ayarlara kurulur; her bilgisayarda bir kez yapılır.
 
+## Video, Blender ve AR-GE işleri
+
+Ekip bu üç işi istekten anlar; ayrı komut yok. `/ekip` ile ne istediğini yaz:
+
+| İş | Örnek istek | Bilgisayarda gereken (bir kez) |
+|---|---|---|
+| 3B model, animasyon | `/ekip mesnet izolatörünün 5 saniyelik dönen animasyonunu Blender ile yap` | `winget install -e --id BlenderFoundation.Blender` |
+| Video | `/ekip şu ekran kaydından 60 saniyelik Türkçe altyazılı tanıtım videosu çıkar` | `winget install -e --id Gyan.FFmpeg` |
+| AR-GE | `/ekip XLPE ve EPR kablo ek malzemesini karşılaştır, kaynaklı rapor ve hesap ver` | yok |
+
+Kurulumdan sonra Claude'u yeniden başlat: açık pencere yeni programı görmez.
+
+- **Kalite denetimi:** üye çıkan kareyi açıp bakar ve en çok üç turda düzeltir; son kontrolde danışman aynı kareye kendi bakar, beğenmezse geri gönderir.
+- **Uzun render:** toplamı 30 dakikayı aşacaksa ekip başlatmaz; hazır komutu ve tahmini süreyi raporda verir.
+- **Kredi harcayan servisler:** Magnific ve Canva bağlı olsa da kapalı durur. Kullanmak için isteğe adını yaz: "Magnific ile …".
+- **Blender bağlayıcısı şart değil:** ekip Blender'ı komut satırından sürer. Bağlayıcı yalnız *açık duran* Blender penceresinde çalışmak için gerekir (resmî olanı Blender 5.1 ve üstünü ister); bağlıysa araçları kendiliğinden Blender üyesine verilir.
+- **Remotion** yalnız projede zaten varsa kullanılır: dört ve daha fazla çalışanı olan şirkette ücretli lisans ister.
+
 ## Beceri arama (find-skills)
 
 `ekip` eklentisi, Vercel'in açık kaynak **find-skills** becerisini içinde getirir (`ekip:find-skills`; ayrı kurulum yok). Beceri, açık beceri dizininde (skills.sh) `npx skills find` ile arama yapar.
