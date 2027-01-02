@@ -20,7 +20,9 @@ claude plugin update diff-disiplin@yusuf-mods
 claude plugin update kota-cubugu@yusuf-mods
 ```
 
-Güncellemeden sonra açık oturumda `/reload-plugins` yaz: yeni sürüm o oturumda devreye girer, süren iş (render, sunucu) kapanmaz. Olmazsa Claude'u yeniden başlat.
+Güncellemeden sonra bilgisayardaki açık oturuma `/reload-plugins` yaz: yeni sürüm o oturumda devreye girer, süren iş (render, sunucu) kapanmaz. "Beklemede" derse `/reload-plugins --force`.
+
+Telefondan bu komut yalnız terminalde açılmış oturumda çalışır. Desktop oturumunda yeni sürüm, o oturum yeniden açılınca ya da aynı klasörde yeni oturum açınca gelir.
 
 Depo herkese açık olduğu için giriş yapmak gerekmez. Eklentiler kullanıcı hesabına ait ayarlara kurulur; her bilgisayarda bir kez yapılır.
 
