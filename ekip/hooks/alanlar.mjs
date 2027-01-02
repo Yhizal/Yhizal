@@ -118,13 +118,12 @@ export function bakilanKareler(ciktilar, n = 3) {
     return [...s.matchAll(/BAKILDI:(.*)/g)].flatMap(m => m[1].match(yol) ?? []).map(y => y.replace(/^[A-Z]\w{0,11}(?=[\\/])/, k => kisa.get(k) ?? k));
   }))].slice(0, n);
 }
-export const goruntuTuru = yol => `image/${/\.png$/i.test(yol) ? "png" : /\.webp$/i.test(yol) ? "webp" : "jpeg"}`;
-/** Son kontrol istemine eklenen alan denetimi (saf). hafif: danışman dosya okuyamıyor (kritik bütçe); kare: çağrıya eklenen görüntü sayısı. */
-export function kontrolNotu(alanlar, { hafif = false, kare = 0 } = {}) {
+/** Son kontrol istemine eklenen alan denetimi (saf). hafif: danışman dosya okuyamıyor; kareler: üyenin baktığı görüntüler; dar: kota kritik. */
+export function kontrolNotu(alanlar, { hafif = false, kareler = [], dar = false } = {}) {
   const s = [];
-  if (gorselMi(alanlar)) s.push(hafif && !kare
+  if (gorselMi(alanlar)) s.push(hafif
     ? `GÖRSEL KONTROL: bu kontrolde görüntü açılamıyor; kararı yalnız teknik ölçüte göre ver ve "görsel kontrol yapılmadı" yaz.`
-    : `GÖRSEL KONTROL (zorunlu): ${hafif ? `ekteki ${kare} kareye kendi gözünle bak.` : "üretilen kareyi ya da kontak baskıyı (PNG) Read ile AÇ ve kendi gözünle bak. Dosya yoksa ya da bakmadıysan ONAY verme."} İstenen şey mi; hareket ve akış yönü mantıklı mı; ışık, malzeme ve kadraj profesyonel mi; yazı okunuyor mu; kusur (iç içe geçme, siyah kare, kesilme) var mı? "İdare eder" ONAY değildir: RET ver ve nedenine düzeltilecek en fazla 3 somut şeyi yaz.`);
+    : `GÖRSEL KONTROL (zorunlu): üretilen kareyi ya da kontak baskıyı (PNG) Read ile AÇ${kareler.length ? ` (üyenin baktıkları: ${kareler.join(", ")})` : ""} ve kendi gözünle bak. Dosya yoksa ya da bakmadıysan ONAY verme. İstenen şey mi; hareket ve akış yönü mantıklı mı; ışık, malzeme ve kadraj profesyonel mi; yazı okunuyor mu; kusur (iç içe geçme, siyah kare, kesilme) var mı? "İdare eder" ONAY değildir: RET ver ve nedenine düzeltilecek en fazla 3 somut şeyi yaz.${dar ? " Kota dolmak üzere: yalnız görüntüye bak, başka dosya açma; gerisinde çıktılara dayan ve kısa yaz." : ""}`);
   if ((alanlar ?? []).includes("arge")) s.push("KAYNAK KONTROLÜ: rapordaki en önemli 3 sayıyı seç: yanında kaynak bağlantısı ya da hesap betiği var mı, birimi tutuyor mu? Kaynaksız standart maddesi ya da sınır değeri varsa RET.");
   return s.length ? `${s.join("\n")}\n` : "";
 }

@@ -86,10 +86,10 @@ Danışman her planda, tur değerlendirmesinde ve brifte kalan 5 saatlik hakkı 
 |---|---|---|
 | bol | 5 saat <%30 ve haftalık tempo rahat | Kurallara göre serbest; en fazla 10 işçi; gerekiyorsa Opus ağırlıklı |
 | normal | arada | Kurallara göre; en fazla 8 işçi |
-| tasarruf | 5 saat ≥%70, haftalık ≥%75 ya da bu hızla dönem sonu >%100 | En fazla 3 işçi, 2 tur; Opus yalnız tek çekirdek işte, gerisi Sonnet; mekanik iş Haiku'ya; brif az ve öz |
-| kritik | 5 saat ≥%90, haftalık ≥%90 ya da 5 saatlik hak sıfırlanmadan biter | En fazla 2 işçi, 1 tur; yalnız Sonnet ve Haiku (mümkün olan her iş Haiku'ya); ara brif yok; işi küçült, kalanı açık uç yaz |
+| tasarruf | 5 saat ≥%70, haftalık ≥%75 ya da %30'u geçmişken bu hızla hak sıfırlanmadan biter | En fazla 3 işçi, 4 tur; Opus yalnız tek çekirdek işte, gerisi Sonnet; mekanik iş Haiku'ya; brif az ve öz |
+| kritik | 5 saat ≥%90, haftalık ≥%90 ya da 5 saatlik hak ≥%70 ve sıfırlanmadan biter | En fazla 2 işçi, 1 tur; yalnız Sonnet ve Haiku (mümkün olan her iş Haiku'ya); ara brif yok; işi küçült, kalanı açık uç yaz |
 Bütçe kodla da uygulanır: sınırı aşan üye ve Opus ataması planda kırpılır. Danışmanın kendisi her bütçede Fable'dır.
-Son kontrol her zaman danışmandadır: ekipte iş bitince (otomatik turda da, elle ya da ana oturumun verdiği işte de) danışman çıktıları dosyalardan doğrular — bitiş ölçütü sağlandı mı, diff disiplini, risk — ve "KARAR: ONAY" ya da "KARAR: RET — <neden>" ile bitirir. Kritik bütçede son kontrol hafiftir (yalnız çıktılar üzerinden).
+Son kontrol her zaman danışmandadır: ekipte iş bitince (otomatik turda da, elle ya da ana oturumun verdiği işte de) danışman çıktıları dosyalardan doğrular — bitiş ölçütü sağlandı mı, diff disiplini, risk — ve "KARAR: ONAY" ya da "KARAR: RET — <neden>" ile bitirir. Kritik bütçede son kontrol hafiftir (yalnız çıktılar üzerinden); görsel işte danışman yine kareyi açar.
 
 ## 8. Dinamik model stratejisi
 Danışman modellerin yeteneklerini Anthropic'in model sayfasından okur (haftada bir Haiku'yla tazelenir; "/ekip modeller yenile"). Her proje için proje içeriğine (dil/dosya türleri, firmware mi web mi, test altyapısı, belge yoğunluğu) ve model profiline bakarak "model stratejisi" yazar: hangi tür iş bu projede hangi modele gider, sınırda ne yapılır. Strateji planlarda, tur değerlendirmelerinde ve briflerde kuralların üstüne uygulanır; model profili değişince ya da 14 günde bir yenilenir ("/ekip strateji yenile"). Kademe kuralları (§2) ve bütçe (§7) stratejiden önce gelir.
@@ -257,10 +257,12 @@ export function butce(limits, now = Date.now()) {
   const p5 = pencere((limits ?? []).find(l => l.kind === "five_hour"), now);
   const p7 = pencere((limits ?? []).find(l => l.kind === "seven_day"), now);
   if (!p5 && !p7) return { seviye: "normal", ozet: "kota bilgisi yok (abonelik dışı) — normal bütçe", ayar: BUTCE_AYAR.normal };
+  // "Bu hızla biter" tahmini tek başına kritik değildir: hakkın çoğu dururken ekibi kısmak işi yarım bırakır. %30'dan önce tahmine güvenilmez.
+  const hizli = p => Boolean(p?.sifirlanmadanBiter && p.yuzde >= 30);
   const seviye =
-    (p5 && (p5.yuzde >= 90 || p5.sifirlanmadanBiter)) || (p7 && p7.yuzde >= 90) ? "kritik"
-    : (p5 && p5.yuzde >= 70) || (p7 && (p7.yuzde >= 75 || (p7.sonu ?? 0) > 100)) ? "tasarruf"
-    : (!p5 || p5.yuzde < 30) && (!p7 || (p7.sonu ?? p7.yuzde) < 70) ? "bol"
+    p5?.yuzde >= 90 || p7?.yuzde >= 90 || (hizli(p5) && p5.yuzde >= 70) ? "kritik"
+    : p5?.yuzde >= 70 || p7?.yuzde >= 75 || hizli(p5) || hizli(p7) ? "tasarruf"
+    : (!p5 || (p5.yuzde < 30 && !p5.sifirlanmadanBiter)) && (!p7 || (p7.sonu ?? p7.yuzde) < 70) ? "bol"
     : "normal";
   const yaz = (ad, p) => !p ? null : `${ad} %${Math.round(p.yuzde)}${p.kalanMs != null ? ` (sıfırlanma ${sureYaz(p.kalanMs)}` : " ("}${p.sonu != null ? `, bu hızla dönem sonu ~%${p.sonu}` : ""})`;
   return { seviye, ozet: [yaz("5 saat", p5), yaz("haftalık", p7)].filter(Boolean).join(" · "), ayar: BUTCE_AYAR[seviye] };

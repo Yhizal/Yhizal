@@ -3,7 +3,7 @@ import { svgSerit, svgDusunuyor, yuvarla } from "./svgsahne.mjs";
 import { sadeSvg, yuzde5, sureKisa, eylemOzeti } from "./sade.mjs";
 import { KART_DOSYA, SINIR_KURALLARI, kartDogrula, kartMetni, komutDenetle, yazmaDenetle, betikler, ustDizinler, envAdlari, yerelImportlar, envDosyasi, envDosyaYollari } from "./sinir.mjs";
 import { KURALLAR, KARAR_ILKESI, ISCI_FORMAT, KADEME_EK, ESIK, UZMAN_MODEL, HIZLI_MODEL, modelSec, kademe, dosyaCakismalari, yogunMu, bayrak, t2Mi, brifIzinli, uyeTablosu, brifDogrula, brifMetni, butce, butceUygula, BUTCE_AYAR, HAFIF_MODEL, MODEL_PROFILI_VARSAYILAN, profilMetni, projeProfili, stratejiEskiMi, stratejiMetni, profilDogrula, eforSec } from "./kurallar.mjs";
-import { ALANLAR, ALAN_PLAN, GORSEL_DEGER, alanSec, alanAraclari, aracSatiri, uyeAraclari, uretimIstegiMi, gorselMi, kontrolNotu, bakilanKareler, goruntuTuru } from "./alanlar.mjs";
+import { ALANLAR, ALAN_PLAN, GORSEL_DEGER, alanSec, alanAraclari, aracSatiri, uyeAraclari, uretimIstegiMi, gorselMi, kontrolNotu, bakilanKareler } from "./alanlar.mjs";
 
 const P = "ekip";
 const KOSULAR = { plugin: "ekip", key: "kosular" };
@@ -1771,32 +1771,18 @@ export const kararOku = t => {
 };
 /** Bu koşuları yapan üyelerin iş alanları (saf, yinelenmeden). */
 export const kosuAlanlari = (ekip, kosular) => [...new Set((kosular ?? []).map(x => rolu(ekip, String(x.tip).slice(P.length + 1))?.alan).filter(Boolean))];
-export function sonKontrolPrompt({ baslik, rapor, kosular, yogun, maddeler, alanlar, hafif, kare }) {
+export function sonKontrolPrompt({ baslik, rapor, kosular, yogun, maddeler, alanlar, hafif, kareler, dar }) {
   const ciktilar = kosular.slice(-16).map(x => `### ${x.tip.slice(P.length + 1)} (${kademe(x.model)}, ${x.durum}) — ${x.aciklama}\n${tek(x.cikti, 1500)}`).join("\n\n");
   return `SON KONTROL — ${baslik}. Ekibin işi bitti; son kontrol sende (kurallar §7).\n` +
     "Kullanıcı kararları ekibe bıraktı: 'kullanıcı kararı bekleniyor' ya da 'tercihe aykırı' diye bırakılmış madde varsa RET ver ve nedenine 'karar ekipte; yapılmalı' yaz. Kullanıcının istekte açıkça yazdığı yöntem eski tercihlerden önce gelir.\n" +
     "İşçilerin iddia ettiği değişiklikleri dosyalardan doğrula (Read/Grep): bitiş ölçütü sağlandı mı, diff disiplini korunmuş mu, gözden kaçan risk var mı. Yeni iş başlatma, kod yazma.\n" +
-    kontrolNotu(alanlar, { hafif, kare }) +
+    kontrolNotu(alanlar, { hafif, kareler, dar }) +
     (yogun ? "Biçim (≤20 satır): | Kontrol | Sonuç | Kanıt (dosya:satır) | tablosu, sonra en fazla 3 madde.\n" : "Biçim: en fazla 5 satır.\n") +
     'Son satır zorunlu: "KARAR: ONAY" ya da "KARAR: RET — <tek cümle neden>".\n\n' +
     (maddeler?.length ? `İstek maddeleri (ekibin beyanı; her birini doğrula, gerekçesiz yapılmayan varsa RET):\n${maddeListesi(maddeler)}\n\n` : "") +
     (rapor ? `Danışman raporu:\n${tek(rapor, 2500)}\n\n` : "") + ciktilar;
 }
 let sonKontrolZamani = 0; // elle/ana oturum işleri: bu andan sonra bitenler kontrol edilir
-const KARE_TOPLAM = 2_400_000; // bayt: motor tek çağrıda 3,5 MiB kabul eder, base64 üçte bir büyütür
-async function kareleriOku($, kosular) {
-  const alinan = []; let toplam = 0;
-  for (const yol of bakilanKareler(kosular.map(x => x.cikti), 6).map(kokte)) {
-    if (alinan.length === 3) break;
-    try {
-      const { size } = await $.fs.stat(yol);
-      if (!size || toplam + size > KARE_TOPLAM) continue;
-      const { base64 } = await $.fs.read(yol, { as: "bytes" });
-      if (base64) { alinan.push({ yol, base64 }); toplam += size; }
-    } catch {} // okunamayan kare atlanır
-  }
-  return alinan;
-}
 async function sonKontrol($, kapsam) {
   sonKontrolZamani = Date.now();
   sonKapsam = kapsam;
@@ -1805,20 +1791,15 @@ async function sonKontrol($, kapsam) {
   await $.state.set(SON_KONTROL, { durum: "bekliyor", baslik: kapsam.baslik });
   akisEkle("danisman", `son kontrol: ${tek(kapsam.baslik, 50)}`, "danışman");
   await $.state.set(DANISMAN, { soru: `Son kontrol — ${kapsam.baslik}`, durum: "bekliyor" });
-  if (b.ayar.sonKontrol === "tam") {
-    const r = await baslat($, "danisman", sonKontrolPrompt({ ...kapsam, alanlar }));
+  // Görsel işte kota kritik olsa da danışman ajanı açılır: kareye bakmadan verilen onay değersiz; yalnız kapsamı daralır.
+  const tam = b.ayar.sonKontrol === "tam";
+  if (tam || gorselMi(alanlar)) {
+    const kareler = bakilanKareler(kapsam.kosular.map(x => x.cikti)).map(kokte);
+    const r = await baslat($, "danisman", sonKontrolPrompt({ ...kapsam, alanlar, kareler, dar: !tam }));
     if (r.agentId) { await $.state.set(SON_KONTROL, { id: r.agentId, durum: "bekliyor", baslik: kapsam.baslik }); return; }
   }
-  // Kritik bütçe ya da ajan başlamadı: hafif kontrol, tek çağrı. Dosya okuyamaz; görsel işte üyenin baktığı kareler çağrıya eklenir.
-  const hafifSor = kareler => {
-    const dayanak = kareler.length ? `çıktılara ve ekteki karelere dayan (sırayla: ${kareler.map(x => x.yol).join(", ")}), kanıt sütununa "çıktı" ya da kare adını yaz` : 'yalnız çıktılara dayan, kanıt sütununa "çıktı" yaz';
-    const metin = `${sonKontrolPrompt({ ...kapsam, alanlar, hafif: true, kare: kareler.length })}\n\n(Hafif kontrol: dosya okuyamazsın; ${dayanak}.)`;
-    const ek = kareler.map(x => ({ type: "image", source: { type: "base64", media_type: goruntuTuru(x.yol), data: x.base64 } }));
-    return fable($, { system: ROLLER.danisman.prompt, prompt: ek.length ? [{ role: "user", content: [{ type: "text", text: metin }, ...ek] }] : metin, effort: "medium", maxTokens: 8000, timeoutMs: 180_000 }); // sınır düşünme payıyla ortak: 1200'de karar satırı kesiliyordu
-  };
-  const kareler = gorselMi(alanlar) ? await kareleriOku($, kapsam.kosular) : [];
-  let r = await hafifSor(kareler);
-  if (kareler.length && !r.isAnswered && !r.kota && r.reason !== "aborted") r = await hafifSor([]); // eski motor görüntü almaz
+  // Kritik bütçe ya da ajan başlamadı: hafif kontrol, tek çağrı, yalnız çıktılar üzerinden. Sınır geniş: kesilen cevapta karar satırı kayboluyordu.
+  const r = await fable($, { system: ROLLER.danisman.prompt, prompt: `${sonKontrolPrompt({ ...kapsam, alanlar, hafif: true })}\n\n(Hafif kontrol: dosya okuyamazsın; yalnız çıktılara dayan, kanıt sütununa "çıktı" yaz.)`, effort: "medium", maxTokens: 4000, timeoutMs: 150_000 });
   await sonKontrolBitti($, kapsam.baslik, r.isAnswered ? r.text : `Son kontrol alınamadı: ${r.reason}`, r.isAnswered, notu(r));
 }
 async function sonKontrolBitti($, baslik, metin, basarili, ek = {}) {

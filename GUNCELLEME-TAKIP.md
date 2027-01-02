@@ -8,9 +8,8 @@ Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
 - **Diğer eklentiler:** design 1.2.0, cowork-plugin-management 0.2.2 (claude.ai'den eşitleniyor, kendiliğinden güncellenir); next-steps@claude-community 1.0.0
 - **Modların alt sınırı:** `engines["claude-code"] >= 2.1.287`. Eski motor bu alanı okumaz, uymayan modülü sessizce yüklemez: **her sürümden önce testleri en eski
   motorda da koş** (ayar klasörü ayrı tutulur): `CLAUDE_CONFIG_DIR=$(mktemp -d) npx -y -p @anthropic-ai/claude-code@2.1.287 claude plugin test ekip` (üç mod için). 2 Ocak 2027'de
-  ilk kez koşuldu: ekip 0.46.2 orada hiç yüklenmiyordu, 0.46.3'te düzeltildi. Beklenen: diff-disiplin ve kota-cubugu tam; ekip'te iki test düşer: "beceri denetimini
-  skills.sh ucundan" (eski motor isteğin `timeoutMs` alanını düşürür) ve "kota doluyken de danışman kareyi görür" (eski motor model çağrısında görüntü almaz; ekip düz
-  metne döner ve "görsel kontrol yapılmadı" yazar). Eski motorun iki ek kuralı: `$` alan işlevin adı dosyada bir kez
+  ilk kez koşuldu: ekip 0.46.2 orada hiç yüklenmiyordu, 0.46.3'te düzeltildi. Beklenen: diff-disiplin ve kota-cubugu tam; ekip'te yalnız "beceri denetimini
+  skills.sh ucundan" testi düşer (eski motor isteğin `timeoutMs` alanını düşürür, gerisi aynı). Eski motorun iki ek kuralı: `$` alan işlevin adı dosyada bir kez
   tanımlanır (aynı adda yerel değişken de sayılır); `$` import edilen işleve geçirilmez, yalnız aynı dosyadaki işleve.
 
 ## Kaynaklar (haftalık takip bunları okur)
@@ -23,6 +22,9 @@ Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
 
 - İş alanları (`ekip/hooks/alanlar.mjs`): Blender bağlayıcısı sunucu ya da araç adında "blender" aranarak, Magnific ve Canva `SERVISLER` tablosundaki araç adlarıyla
   tanınır. Bağlayıcı araç adını değiştirirse ilgili üye aracı sessizce alamaz: tabloyu oturumdaki güncel araç adlarıyla karşılaştır.
+
+- Model çağrısına görüntü eklemek (`$.model.complete` içinde `messages`) bulut oturumunda kapalı ("a cloud session takes no messages", 2.1.358'de denendi) ve eski motorlarda yok.
+  Görsel denetim bu yüzden ajanla yapılır: danışman PNG'yi kendi açar.
 
 ## Bekleyen fırsatlar (henüz uygulanmadı)
 - ekip, KARAR: danışman (Fable) eforu 24 Aralık'ta kendiliğinden `medium` → `high` oldu. Model izcisi overview sayfasındaki "Default effort"

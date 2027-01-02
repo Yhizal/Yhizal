@@ -89,7 +89,10 @@ test('kota bütçesi: 5 saatlik hak ve haftalık tempo seviyeyi belirler', () =>
   expect(butce([L('five_hour', 72, 2 * H), L('seven_day', 40, 3 * G)], now).seviye).toBe('kritik')    // bu hızla 1sa 10dk'da biter, sıfırlanma 2 sa
   expect(butce([L('five_hour', 20, 4 * H), L('seven_day', 60, 5 * G)], now).seviye).toBe('tasarruf') // 2 günde %60 → dönem sonu %210
   expect(butce([L('five_hour', 91, 1 * H)], now).seviye).toBe('kritik')
-  expect(butce([L('five_hour', 60, 4 * H)], now).seviye).toBe('kritik')                  // 1 saatte %60: sıfırlanmadan biter
+  // "Bu hızla biter" tahmini tek başına kritik değildir: hakkın çoğu dururken ekip kısılırsa iş yarım kalır
+  expect(butce([L('five_hour', 60, 4 * H)], now).seviye).toBe('tasarruf')                // 1 saatte %60: %40 duruyor
+  expect(butce([L('five_hour', 35, 214 * 60_000), L('seven_day', 9, 6.65 * G)], now).seviye).toBe('tasarruf') // canlı koşudaki durum: dönem sonu ~%122
+  expect(butce([L('five_hour', 12, 4.5 * H), L('seven_day', 9, 6.6 * G)], now).seviye).toBe('normal')         // ilk yarım saat: tahmin için erken, bol da sayılmaz
   const b = butce([L('five_hour', 72, 2 * H), L('seven_day', 40, 3 * G)], now)
   expect(b.ozet).toMatch(/^5 saat %72 \(sıfırlanma 2sa 0dk, bu hızla dönem sonu ~%120\) · haftalık %40/)
   expect(pencere(L('five_hour', 1, 5 * H - 60_000), now)?.sonu).toBeNull()             // pencere yeni: tahmin yok
