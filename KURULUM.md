@@ -1,6 +1,6 @@
 # yusuf-mods: kurulum
 
-Üç Claude Code modu: **ekip** (ajan ekibi paneli), **diff-disiplin** (yalnız diff + iş tahmini), **kota-cubugu** (kota ve önbellek çubuğu).
+Üç Claude Code modu: **ekip** (ajan ekibi paneli), **diff-disiplin** (yalnız diff + iş tahmini + CubeMX koruması), **kota-cubugu** (kota ve önbellek çubuğu).
 
 ## Başka bir bilgisayar (Windows / macOS / Linux)
 
@@ -16,9 +16,26 @@ Kurulumdan sonra Claude Code'u (ya da Desktop'u) yeniden başlat. Güncellemek i
 ```bash
 claude plugin marketplace update yusuf-mods
 claude plugin update ekip@yusuf-mods
+claude plugin update diff-disiplin@yusuf-mods
+claude plugin update kota-cubugu@yusuf-mods
 ```
 
 Depo herkese açık olduğu için giriş yapmak gerekmez. Eklentiler kullanıcı hesabına ait ayarlara kurulur; her bilgisayarda bir kez yapılır.
+
+## CubeMX koruması (diff-disiplin)
+
+STM32CubeMX kodu yeniden üretince yalnız kendi ürettiği `USER CODE` bloklarının içini korur: blok dışına yazılan kod silinir, değiştirilen üretilmiş satır `.ioc` ayarına döner. `diff-disiplin` bunu Claude yazarken denetler:
+
+| Claude ne yapıyor | Ne olur |
+|---|---|
+| Edit ya da Write ile blok dışına yazıyor, üretilmiş satırı değiştiriyor | Yazılmadan durdurulur. Claude'a doğru blok (adı ve satırı) ya da "bunu CubeMX'te değiştir" söylenir |
+| Aynısını Bash / PowerShell komutuyla (sed, betik) yapıyor | Önceden durdurulamaz; komut bitince fark edilir ve Claude'a geri alması söylenir |
+| Blok içine yazıyor, blok dışında kalmış kodu bloğa taşıyor, boşluk ya da girinti değiştiriyor | Serbest |
+| `.ioc`'ta "Keep User Code when re-generating" kapalıyken yazıyor | Bir kez uyarılır: bu ayarla CubeMX blok içini de siler |
+
+- **Ne zaman devrede:** dosyada `USER CODE` blokları, üst klasörlerden birinde `.ioc` varsa ve dosya `.mxproject` listesindeyse (CubeMX'in gerçekten ürettiği dosyalar). Ayar gerekmez; başka projelere etkisi yoktur.
+- **Kapat / aç:** `/diffmod cubemx` yalnız o projede ve kalıcıdır. `/diffmod` diff disiplininin tamamını kapatır, koruma da durur.
+- **Görmediği durum:** komutta adı geçmeyen dosya (ör. yolu bir Python dosyasının içinde yazılı betik).
 
 ## Beceri arama (find-skills)
 

@@ -1,4 +1,5 @@
 import { isKarti } from "./cam.mjs";
+import { cubeKaydet, cubeDegistir, cubeProje, yolAnahtari } from "./cubemx.mjs";
 
 const ENABLED = { plugin: "diff-disiplin", key: "enabled" };
 const INJECTED = { plugin: "diff-disiplin", key: "injected" };
@@ -10,7 +11,7 @@ const BLOCKED = { plugin: "diff-disiplin", key: "blocked" };
 const EDITS = { plugin: "diff-disiplin", key: "edits" };
 const ALLOW_WRITE = { plugin: "diff-disiplin", key: "allowWrite" };
 const TOAST_MS = 20_000;
-const yeniYazilan = new Set(); // bu süreçte Write ile sıfırdan oluşturulan dosyalar (küçük harf yol): yeniden yazılabilir
+const yeniYazilan = new Set(); // bu süreçte Write ile sıfırdan oluşturulan dosyalar (yolAnahtari): yeniden yazılabilir
 
 const SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
 const BAR_W = 24;
@@ -205,6 +206,7 @@ export function shouldInject(text) {
 
 export function register(on) {
   on("session.start", async ($, e, next) => {
+    cubeProje(e.cwd);
     const r = await next(e);
     ticker?.cancel?.();
     try { turAyna = (await $.state.get(TURN)).value ?? null; } catch {}
@@ -224,7 +226,7 @@ export function register(on) {
           await kare();
         })
       : $.clock.every(120, async () => { if (turAyna) await kare(); });
-    await $.command.register({ name: "diffmod", description: "Diff disiplinini aç/kapat" });
+    await $.command.register({ name: "diffmod", description: "Diff disiplinini aç/kapat; cubemx: yalnız bu projedeki CubeMX korumasını", argumentHint: "[cubemx]" });
     await $.command.register({ name: "tahmin", description: "İş türü başına süre/adım istatistiklerini göster" });
     try {
       const kayit = await $.store.get("bellek");
@@ -246,7 +248,8 @@ export function register(on) {
     return { text: satir.length ? `İş belleği (log-normal, yeni işler ağır basar; düzeltme = öğrenilen sistematik sapma, sapma = son 20 işte tahminin medyan hatası):\n${satir.join("\n")}` : `Henüz kayıtlı iş yok; ${MIN_ORNEK} işten sonra tahminler ölçüme dayanır.` };
   });
 
-  on("command.run", { command: "diffmod" }, async ($) => {
+  on("command.run", { command: "diffmod" }, async ($, e) => {
+    if (/^\s*cubemx\s*$/i.test(e.args ?? "")) return { text: (await cubeDegistir($)) ? "CubeMX koruması bu projede AÇIK" : "CubeMX koruması bu projede KAPALI: USER CODE bloklarının dışına yazma artık durdurulmaz (yeniden aç: /diffmod cubemx)" };
     const { value: on_ = true } = await $.state.get(ENABLED);
     await $.state.set(ENABLED, !on_);
     return { text: `Diff disiplini ${!on_ ? "AÇIK" : "KAPALI"}` };
@@ -274,7 +277,7 @@ export function register(on) {
   on("tool.call", { tool: "Write" }, async ($, e, next) => {
     const { value: enabled = true } = await $.state.get(ENABLED);
     const { value: allow = false } = await $.state.get(ALLOW_WRITE);
-    const yol = String(e.file_path ?? "").toLowerCase();
+    const yol = yolAnahtari(e.file_path);
     // Bu oturumda Write ile sıfırdan oluşturulmuş dosya yeniden yazılabilir (ör. ajanın kendi ürettiği SVG taslağı).
     if (!enabled || allow || yeniYazilan.has(yol)) return next(e);
     if (!(await $.fs.exists(e.file_path))) { yeniYazilan.add(yol); return next(e); }
@@ -294,6 +297,8 @@ export function register(on) {
     }
     return r;
   });
+
+  cubeKaydet(on, yol => yeniYazilan.has(yolAnahtari(yol)));
 
   on("turn.start", async ($, e, next) => {
     if (!e.agentId) {
@@ -355,7 +360,7 @@ export function register(on) {
       children: [
         Text({ color: enabled ? "green" : "gray", bold: true, children: enabled ? "◆ diff-only" : "◇ diff-only kapalı" }),
         Text({ dimColor: true, children: kuralSistemde ? `  kural sistemde  ·  ${n} düzeltme isteği  ·  ${edits} edit` : `  ${n} prompt'a eklendi  ·  ${edits} edit` }),
-        ...(blocked ? [Text({ color: "yellow", children: `  ·  ${blocked} Write engellendi` })] : []),
+        ...(blocked ? [Text({ color: "yellow", children: `  ·  ${blocked} yazma engellendi` })] : []),
         Text({ dimColor: true, children: "  ·  /diffmod" }),
       ],
     });

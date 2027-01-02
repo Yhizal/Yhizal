@@ -102,7 +102,7 @@ export function isKarti(is, durum) {
   const parca = durum.sistemde ? `kural sistemde · ${durum.prompt} düzeltme isteği · ${durum.edit} edit` : `${durum.prompt} prompt'a eklendi · ${durum.edit} edit`;
   govde += `<g><rect x="0" y="${y0}" width="${hw}" height="15" rx="7.5" class="fl-${ton}" opacity=".16"/>
     <text x="${hw / 2}" y="${y0 + 11}" font-size="9.5" font-weight="600" text-anchor="middle" class="tx-${ton}">${ad}</text>
-    <text x="${hw + 8}" y="${y0 + 11}" font-size="10.5" class="mut">${kacis(parca)}${durum.engel ? `<tspan class="tx-sari"> · ${durum.engel} Write engellendi</tspan>` : ""}</text>
+    <text x="${hw + 8}" y="${y0 + 11}" font-size="10.5" class="mut">${kacis(parca)}${durum.engel ? `<tspan class="tx-sari"> · ${durum.engel} yazma engellendi</tspan>` : ""}</text>
     <text x="${W}" y="${y0 + 11}" text-anchor="end" font-size="10" class="mut" font-family="ui-monospace,Consolas,monospace">/diffmod</text></g>`;
   return kart(y0 + 16, govde);
 }
