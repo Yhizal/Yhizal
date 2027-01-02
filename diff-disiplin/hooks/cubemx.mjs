@@ -155,7 +155,7 @@ async function acikMi($) {
   try { return (await $.store.get(DEPO))?.[await projeAnahtari($)] !== true; } catch { return true; }
 }
 /** Korumayı bu projede açar/kapatır; yeni durumu döner (true: açık). */
-export async function cubeDegistir($) {
+async function cubeDegistir($) {
   const k = { ...((await $.store.get(DEPO)) ?? {}) }, proje = await projeAnahtari($), acik = k[proje] === true;
   if (acik) delete k[proje]; else k[proje] = true;
   await $.store.set(DEPO, k);
@@ -250,9 +250,16 @@ async function komuttanSonraBak($, e, next, yeniMi) {
   return dosyalar.size ? sonradanBak($, [...dosyalar.values()], r) : r;
 }
 
+/** "/diffmod cubemx" mi? */
+export const cubeKomutuMu = args => /^\s*cubemx\s*$/i.test(args ?? "");
+
 /** Kancaları kaydeder. yeniMi(yol): dosya bu oturumda sıfırdan mı oluşturuldu (o zaman CubeMX üretimi değildir). */
 export function cubeKaydet(on, yeniMi) {
   on("tool.call", { tool: "Edit" }, ($, e, next) => yazmadanBak($, e, next, eski => duzenle(eski, e), yeniMi));
   on("tool.call", { tool: "Write" }, ($, e, next) => yazmadanBak($, e, next, () => String(e.content ?? ""), yeniMi));
   on("tool.call", { tool: ["Bash", "PowerShell"] }, ($, e, next) => komuttanSonraBak($, e, next, yeniMi));
+  on("command.run", { command: "diffmod" }, async ($, e, next) => {
+    if (!cubeKomutuMu(e.args)) return next(e);
+    return { text: (await cubeDegistir($)) ? "CubeMX koruması bu projede AÇIK" : "CubeMX koruması bu projede KAPALI: USER CODE bloklarının dışına yazma artık durdurulmaz (yeniden aç: /diffmod cubemx)" };
+  });
 }

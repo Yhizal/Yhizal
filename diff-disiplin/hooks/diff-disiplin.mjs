@@ -1,5 +1,5 @@
 import { isKarti } from "./cam.mjs";
-import { cubeKaydet, cubeDegistir, cubeProje, yolAnahtari } from "./cubemx.mjs";
+import { cubeKaydet, cubeKomutuMu, cubeProje, yolAnahtari } from "./cubemx.mjs";
 
 const ENABLED = { plugin: "diff-disiplin", key: "enabled" };
 const INJECTED = { plugin: "diff-disiplin", key: "injected" };
@@ -248,8 +248,8 @@ export function register(on) {
     return { text: satir.length ? `İş belleği (log-normal, yeni işler ağır basar; düzeltme = öğrenilen sistematik sapma, sapma = son 20 işte tahminin medyan hatası):\n${satir.join("\n")}` : `Henüz kayıtlı iş yok; ${MIN_ORNEK} işten sonra tahminler ölçüme dayanır.` };
   });
 
-  on("command.run", { command: "diffmod" }, async ($, e) => {
-    if (/^\s*cubemx\s*$/i.test(e.args ?? "")) return { text: (await cubeDegistir($)) ? "CubeMX koruması bu projede AÇIK" : "CubeMX koruması bu projede KAPALI: USER CODE bloklarının dışına yazma artık durdurulmaz (yeniden aç: /diffmod cubemx)" };
+  on("command.run", { command: "diffmod" }, async ($, e, next) => {
+    if (cubeKomutuMu(e.args)) return next(e);   // /diffmod cubemx: cubemx.mjs cevaplar
     const { value: on_ = true } = await $.state.get(ENABLED);
     await $.state.set(ENABLED, !on_);
     return { text: `Diff disiplini ${!on_ ? "AÇIK" : "KAPALI"}` };

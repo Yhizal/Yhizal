@@ -1789,11 +1789,11 @@ Yapacakların: (1) tamamlanan işlerin birbiriyle çelişip çelişmediğini ve 
 Sen kuyruğun ve projenin düzeninin sahibisin: bekleyen istekleri birleştirebilir, sırasını değiştirebilir, gereksizleri çıkarabilir ve model kademelerini (opus/sonnet/haiku) işlere göre yeniden atayabilirsin. Kuralların §9'u (hiyerarşi v3) bağlayıcıdır.
 Yalnız JSON döndür: {"rapor":"Durum tek cümle + en fazla 3 öneri, Türkçe","durum":"TAMAM|DİKKAT","sira":[bekleyen istek indeksleri, öncelik sırasıyla],"cikar":[gereksiz indeksler],"birlestir":[[a,b,"birleşik istek metni"]],"kademe":{"uye-adi":"opus|sonnet|haiku"}}
 İndeksler 0'dan başlar ve yukarıdaki "Bekleyen istekler" listesine göre verilir.`;
-export function denetmenIstemi({ kosular, bekleyenler, brifler, sonKontrol }) {
+export function denetmenIstemi({ kosular, bekleyenler, brifler, sonKontrol: kontrol }) {
   const isler = kosular.slice(-12).map(x => `- ${String(x.tip).replace(/^ekip:/, "")} (${x.durum}, ${x.adim ?? 0} adım): ${tek(x.aciklama, 80)}${x.cikti ? ` → ${tek(x.cikti, 160)}` : ""}`).join("\n") || "- henüz iş yok";
   const bek = bekleyenler.length ? bekleyenler.map((t, i) => `${i + 1}. ${tek(t, 160)}`).join("\n") : "yok";
   const br = brifler.slice(-5).map(b => `- #${b.no} → ${b.uye} (${b.eylem}): ${tek(b.neden, 100)}`).join("\n") || "yok";
-  return `BÜTÜN DENETİMİ\n\nTamamlanan ve çalışan işler:\n${isler}\n\nBekleyen istekler (sırayla):\n${bek}\n\nAra brifler:\n${br}\n\nSon kontrol: ${sonKontrol ? `${sonKontrol.durum} — ${sonKontrol.baslik}` : "yok"}`;
+  return `BÜTÜN DENETİMİ\n\nTamamlanan ve çalışan işler:\n${isler}\n\nBekleyen istekler (sırayla):\n${bek}\n\nAra brifler:\n${br}\n\nSon kontrol: ${kontrol ? `${kontrol.durum} — ${kontrol.baslik}` : "yok"}`;
 }
 async function denetle($, sohbet = false) {
   const { value: k = [] } = await $.state.get(KOSULAR);
@@ -2098,14 +2098,14 @@ export function semaVerisi(ekip, kosular, o = {}) {
     : t.durum === "degerlendiriliyor" ? { yazi: `tur ${t.no} değerlendiriliyor`, renk: "#C026D3" }
     : t.durum === "durduruldu" ? { yazi: "durduruluyor", renk: "#D97706" } : t.durum === "hata" ? { yazi: "başlatılamadı", renk: "#DC2626" } : { yazi: `tamamlandı · ${t.no} tur`, renk: "#16A34A" };
   const sk = o.sk;
-  const sonKontrol = !sk ? null : sk.durum === "onay" ? { yazi: "son kontrol ✓", renk: "#16A34A" } : sk.durum === "ret" ? { yazi: "son kontrol ✕", renk: "#DC2626" }
+  const kontrolCipi = !sk ? null : sk.durum === "onay" ? { yazi: "son kontrol ✓", renk: "#16A34A" } : sk.durum === "ret" ? { yazi: "son kontrol ✕", renk: "#DC2626" }
     : sk.durum === "bekliyor" ? { yazi: "son kontrol…", renk: "#C026D3" } : { yazi: "son kontrol ?", renk: "#D97706" };
   const mesgul = o.taslak?.durum === "hazirlaniyor" || t?.durum === "degerlendiriliyor" || o.dan?.durum === "bekliyor" || sk?.durum === "bekliyor";
   const fm = pm("fable");
   const enErken = Math.min(now, ...kosular.map(x => x.baslangic), ...akis.map(a => a.t ?? now)
     .filter(n => now - n < 60 * 60_000));
   return {
-    ekip: { ad: ekip.ad, amac: ekip.amac }, tur, sonKontrol,
+    ekip: { ad: ekip.ad, amac: ekip.amac }, tur, sonKontrol: kontrolCipi,
     butce: o.butceDurum ? { yazi: `bütçe ${o.butceDurum.seviye}`, renk: BUTCE_RENK[o.butceDurum.seviye] ?? "#0891B2" } : null,
     danisman: { model: fm ? modelAdi(fm.id) : "Fable", mesgul,
       durum: !mesgul ? "hazır" : sk?.durum === "bekliyor" ? "son kontrol" : o.taslak?.durum === "hazirlaniyor" ? "plan yazıyor" : "düşünüyor",

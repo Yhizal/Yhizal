@@ -241,6 +241,7 @@ test('senaryo: blok dışına ekleme durdurulur; mesaj satırı, doğru bloğu v
 
 test('senaryo: durdurulan Edit de Write de bantta "yazma engellendi" diye sayılır (terminal ve uygulama)', async ($, on) => {
   const { edit, cagir } = kur($, on, P)
+  on('ui.render', { component: 'AbovePrompt' }, ($: any, e: any) => $.ui.resolve(e).Box({ children: [] }))   // eski motorun test kiti altta bir çizim ister
   await edit(DIS)
   await cagir({ tool: 'Write', file_path: '/p/Core/Src/main.c', content: 'x' })
   for (const [surface, type] of [['terminal', 'Text'], ['desktop', 'Svg']]) {

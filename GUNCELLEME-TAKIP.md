@@ -6,7 +6,11 @@ Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
 - **Son bakılan sürüm:** 2.1.358 (28 Aralık 2026 taraması). Kurulu komut satırı 2.1.356; mod API tanımı 2.1.358 ile yazılmış.
 - **Superpowers:** 7.0.2 (3 Kasım 2026), en güncel
 - **Diğer eklentiler:** design 1.2.0, cowork-plugin-management 0.2.2 (claude.ai'den eşitleniyor, kendiliğinden güncellenir); next-steps@claude-community 1.0.0
-- **Modların alt sınırı:** `engines["claude-code"] >= 2.1.287`
+- **Modların alt sınırı:** `engines["claude-code"] >= 2.1.287`. Eski motor bu alanı okumaz, uymayan modülü sessizce yüklemez: **her sürümden önce testleri en eski
+  motorda da koş** (ayar klasörü ayrı tutulur): `CLAUDE_CONFIG_DIR=$(mktemp -d) npx -y -p @anthropic-ai/claude-code@2.1.287 claude plugin test ekip` (üç mod için). 2 Ocak 2027'de
+  ilk kez koşuldu: ekip 0.46.2 orada hiç yüklenmiyordu, 0.46.3'te düzeltildi. Beklenen: diff-disiplin ve kota-cubugu tam; ekip'te yalnız "beceri denetimini
+  skills.sh ucundan" testi düşer (eski motor isteğin `timeoutMs` alanını düşürür, gerisi aynı). Eski motorun iki ek kuralı: `$` alan işlevin adı dosyada bir kez
+  tanımlanır (aynı adda yerel değişken de sayılır); `$` import edilen işleve geçirilmez, yalnız aynı dosyadaki işleve.
 
 ## Kaynaklar (haftalık takip bunları okur)
 - Sürüm notları: `https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md` (tarihli hâli: `https://code.claude.com/docs/en/changelog.md`)
@@ -17,7 +21,7 @@ Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
 - skills.sh denetim ucu (`/api/v1/skills/audit/<owner>%2F<repo>/<skill>`): belgelenmemiş, `skills` CLI kaynağından alındı. Son rapordaki "Denetim" sütunu hep "alınamadı" ya da "kayıt yok" yazıyorsa uç değişmiştir; gerçek yanıtı `curl` ile alıp `ekip.test.ts` denetim testlerini ve `denetimOzeti`ni güncelle (`KAYNAK.md` → Denetim).
 - CubeMX koruması (`diff-disiplin/hooks/cubemx.mjs`, 0.11.0): dışarıya üç yerden bağlı; CubeMX'in yeni ana sürümünde bir projeyle bak: işaret biçimi
   (`/* USER CODE BEGIN <ad> */`), `.mxproject` → `[PreviousGenFiles]` (öneklisi `[CortexM33NS:PreviousGenFiles]`), `.ioc` → `ProjectManager.KeepUserCode`.
-  Motor tarafında `tool.call` sonucundaki `deny` ve `context` alanlarını kullanır. 2.1.358 motorunda gerçek Edit/Write/Bash araçlarıyla sınandı;
+  Motor tarafında `tool.call` sonucundaki `deny` ve `context` alanlarını kullanır. 2.1.289 ve 2.1.358 motorlarında gerçek Edit/Bash araçlarıyla sınandı;
   gerçek bir CubeMX yeniden üretimiyle ve Windows'ta henüz sınanmadı.
 
 ## Bekleyen fırsatlar (henüz uygulanmadı)
