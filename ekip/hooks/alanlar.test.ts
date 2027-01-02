@@ -1,7 +1,7 @@
 // İş alanları: Blender/3B, video ve AR-GE. Saf kurallar + motor üzerinde uçtan uca senaryolar.
 import { test, expect, mock } from 'claude-code/testing'
-import { ALANLAR, ALAN_PLAN, alanSec, alanAraclari, aracSatiri, kontrolNotu, GORSEL_DEGER } from './alanlar.mjs'
-import { ROLLER, SABLON_EKIPLER, VARSAYILAN_EKIP, varsayilanTur, spec, planDogrula, sonKontrolPrompt, otoDevamKarari, kosuAlanlari, turAdimi, arayuzUyesiMi, devamHedefi } from './ekip.mjs'
+import { ALANLAR, ALAN_PLAN, alanSec, alanAraclari, aracSatiri, kontrolNotu, bakilanKareler, GORSEL_DEGER } from './alanlar.mjs'
+import { ROLLER, SABLON_EKIPLER, VARSAYILAN_EKIP, varsayilanTur, spec, planDogrula, sonKontrolPrompt, otoDevamKarari, kosuAlanlari, turAdimi, arayuzUyesiMi, devamHedefi, kararOku } from './ekip.mjs'
 import { projeProfili } from './kurallar.mjs'
 
 // ── Saf kurallar ──
@@ -41,12 +41,13 @@ test('çalışma biçimleri: bak–düzelt kanıtı, render süresi ve kaynak ku
   for (const a of ['blender', 'video'] as const) {
     expect(ALANLAR[a].gorsel).toBe(true)
     expect(ALANLAR[a].not).toMatch(/Read ile AÇ/)
-    expect(ALANLAR[a].not).toMatch(/BAKILDI: <dosya>[\s\S]*silme/)                         // son kontrolde danışman aynı kareyi açar
+    expect(ALANLAR[a].not).toMatch(/BAKILDI: <tam yol>[\s\S]*silme/)                         // son kontrolde danışman aynı kareyi açar
   }
   expect(ALANLAR.blender.not).toMatch(/blender -b -P/)
   expect(ALANLAR.blender.not).toMatch(/timeout 600000/)                                   // araç çağrısı öntanımlı 2 dk'da kesilir
   expect(ALANLAR.blender.not).toMatch(/UZUN RENDER:/)
   expect(ALANLAR.video.not).toMatch(/yuv420p/)
+  expect(ALANLAR.video.not).toMatch(/printf '%s'/)                                        // sondaki satır sonunu truncate ile kesmeye kalkmasın: güvenlik sınırı durdurur
   expect(ALANLAR.arge.gorsel).toBeFalsy()
   expect(ALANLAR.arge.not).toMatch(/DOĞRULANMADI/)
   for (const a of Object.values(ALANLAR) as any[]) expect(a.not.length).toBeLessThan(1900)   // her üyede sistem talimatına girer: token
@@ -138,6 +139,26 @@ test('son kontrol: görsel işte danışman kareyi açıp bakmadan onay veremez;
   expect(kosuAlanlari(ekip as any, [{ tip: 'ekip:sahne' }, { tip: 'ekip:api' }, { tip: 'ekip:video-uretici' }, { tip: 'ekip:sahne' }, { tip: 'ekip:yok' }] as any)).toEqual(['blender', 'video'])
 })
 
+test('bakılan kareler: üye raporundaki yollar okunur; "D/…" kısaltması açılır, Windows yolu ve boşluklu ad çalışır, video ve yineleme atlanır', () => {
+  const sahne = 'ÖZET: hazır. D=/is/deneme\nBAKILDI: D/kareler/k_0001.png ve D/kareler/k_0013.png — kadrajda, alt boşluk düzeltildi.\nBAKILDI: D/kontrol.png — 49. karede etiket arkada.'
+  const kurgu = '| Dosya (D = /is/deneme) | Sonuç |\nBAKILDI: D/kontrol_t35.png — yazı tam; D/kontrol_t35.png yeniden bakıldı. tanitim.mp4 oynatılmadı.\nBAKILDI: D/kontak.png — boş kare yok.'
+  // son üyenin baktığı kareler önce: teslim edilen iş odur
+  expect(bakilanKareler([sahne, kurgu])).toEqual(['/is/deneme/kontrol_t35.png', '/is/deneme/kontak.png', '/is/deneme/kareler/k_0001.png'])
+  expect(bakilanKareler([sahne, kurgu], 2)).toHaveLength(2)
+  expect(bakilanKareler(['BAKILDI: `C:\\Users\\Ali Can\\is\\kontak.png` — tamam.'])).toEqual(['C:\\Users\\Ali Can\\is\\kontak.png'])
+  expect(bakilanKareler(['BAKILDI: C:\\Users\\Ali Can\\is\\kare 1.PNG — tamam.'])).toEqual(['C:\\Users\\Ali Can\\is\\kare 1.PNG'])
+  expect(bakilanKareler(['BAKILDI: render/kare.png — tamam.'])).toEqual(['render/kare.png'])
+  // yalnız BAKILDI satırları: raporda geçen her dosya danışmana gönderilmez
+  expect(bakilanKareler(['Girdi: /is/gizli.png\nBAKILDI: çıktı.mp4 — izlenmedi', undefined as any])).toEqual([])
+})
+
+test('hafif kontrol: kare eklendiyse danışman ona bakmak zorunda; eklenemediyse bakamadığını yazar', () => {
+  const k = kontrolNotu(['blender'], { hafif: true, kare: 2 })
+  expect(k).toMatch(/GÖRSEL KONTROL \(zorunlu\): ekteki 2 kareye/); expect(k).toMatch(/"İdare eder" ONAY değildir/)
+  expect(k).not.toMatch(/Read ile AÇ|görsel kontrol yapılmadı/)
+  expect(kontrolNotu(['arge'], { hafif: true, kare: 2 })).not.toMatch(/GÖRSEL/)
+})
+
 test('otomatik devam: çok uzun render ya da kurulamayan program için boşuna yeni tur açılmaz', () => {
   const is = (not: string) => ({ maddeler: [{ no: 1, metin: 'animasyon', durum: 'kismen', not }] })
   expect(otoDevamKarari(is('UZUN RENDER: blender -b s.blend -a — ~180 dk')).devam).toBe(false)
@@ -163,11 +184,12 @@ test('alan üyesi tasarımcı sayılmaz: Skill/Artifact, Figma ve frontend-desig
 
 // ── Motor üzerinde ──
 const bekle = async (f: () => boolean) => { for (let i = 0; i < 150 && !f(); i++) await new Promise(r => setTimeout(r, 20)) }   // sabit süre yük altında yetmiyor
-function kur($: any, on: any, { araclar = [] as any[], plan, kok = [] as string[], deger }: { araclar?: any[]; plan?: any; kok?: string[]; deger?: any } = {}) {
+function kur($: any, on: any, { araclar = [] as any[], plan, kok = [] as string[], deger, gorselYok = false, kontrol = () => 'Tamam.\nKARAR: ONAY' }: { araclar?: any[]; plan?: any; kok?: string[]; deger?: any; gorselYok?: boolean; kontrol?: (istem: string) => string } = {}) {
   mock.clock(on); mock.store(on, { izciDeneme: Date.now() })
-  const kayit: any[] = [], istem: any[] = [], baslayan: any[] = [], bildirim: string[] = [], sohbet: string[] = []
+  const kayit: any[] = [], istem: any[] = [], baslayan: any[] = [], bildirim: string[] = [], sohbet: string[] = [], rapor: string[] = [], yazilan: string[] = [], listelenen: string[] = []
   let anaModel = false   // eklentinin kendi başlattığı ajanın kimliğini test düzeneği vermez: kimlik ana modelin başlatmasından gelir
-  on('prompt.submit', (_$: unknown, e: any) => ({ text: e.text }) as never)
+  on('prompt.submit', (_$: unknown, e: any) => (rapor.push(String(e.text)), { text: e.text }) as never)
+  on('fs.write', (_$: unknown, e: any) => (yazilan.push(String(e.path)), { value: undefined }) as never)
   on('ui.toast', (_$: unknown, e: any) => (bildirim.push(String(e.text)), { value: undefined }) as never)
   on('ui.log', (_$: unknown, e: any) => (sohbet.push(String(e.text ?? e.message ?? JSON.stringify(e))), { value: undefined }) as never)
   on('ui.open', () => ({ value: { isPlaced: true } }) as never)
@@ -176,20 +198,21 @@ function kur($: any, on: any, { araclar = [] as any[], plan, kok = [] as string[
   on('command.register', () => ({ value: undefined }) as never)
   on('command.list', () => ({ value: [] }) as never)
   on('tool.list', () => ({ value: araclar }) as never)
-  on('fs.list', () => ({ value: kok.map(name => ({ name, kind: 'file' })) }) as never)
+  on('fs.list', (_$: unknown, e: any) => (listelenen.push(String(e.path)), { value: kok.map(name => ({ name, kind: 'file' })) }) as never)
   on('agent.register', (_$: unknown, e: any) => (kayit.push(e), { value: { agent: `ekip:${e.name}` } }) as never)
   on('agent.spawn', (_$: unknown, e: any) => (baslayan.push({ uye: e.subagent_type ?? e.subagentType, prompt: String(e.prompt) }), anaModel ? { model: 'opus', agentId: 'a1' } : { deny: 'no verdict' }) as never)
   on('model.complete', (_$: unknown, e: any) => {
     istem.push(e)
+    if (gorselYok && e.promptMessages) return { value: { isAnswered: false, reason: 'prompt must be a string' } } as never
     const s = String(e.system), p = String(e.prompt)
     const text = /model kullanım stratejisi/.test(s) ? JSON.stringify({ ozet: 'x', kademeler: { opus: ['a'] } })
-      : /SON KONTROL/.test(p) ? 'Tamam.\nKARAR: ONAY'
+      : /SON KONTROL/.test(p) ? kontrol(p)
       : /ekip kurucu danışmansın/.test(s) ? JSON.stringify(plan)
       : /çıktılarını değerlendir/.test(s) ? JSON.stringify(deger ?? { degerlendirme: 'ok', bitti: true, sonraki: [], maddeler: [] }) : 'ok'
     return { value: { isAnswered: true, usage: {}, text } } as never
   })
   return {
-    kayit, istem, baslayan, sohbet,
+    kayit, istem, baslayan, sohbet, rapor, yazilan, listelenen,
     son: (n: string) => kayit.filter(k => k.name === n).at(-1),
     ac: () => $.session.start({ cwd: '/proje', surface: 'terminal', isInteractive: true } as never),
     ekip: async (args: string) => { bildirim.length = 0; await $.command.run({ command: 'ekip', args, origin: 'user' } as never); await bekle(() => bildirim.some(x => /görev atadı/.test(x))) },
@@ -259,9 +282,69 @@ test('senaryo: görsel işte tur değerlendirmesi bakılmamış çıktıyı bitm
   expect(String(hafif().prompt)).toMatch(/görsel kontrol yapılmadı/)                      // danışman dosya açamadığında bunu yazar
 })
 
+const KARE_PLANI = { ad: 'Kare', amac: 'x', uyeler: [{ ad: 'sahne', alan: 'blender', model: 'opus', araclar: ['Bash'], gorev: 'Kare al', bitis_olcutu: 'png' }] }
+const KARE_RAPORU = 'ÖZET: kare hazır. D=/is\nBAKILDI: D/kontak.png — boş kare yok.\nBAKILDI: D/dev.png — tamam.'
+const dosyalar = (on: any, okunan: string[]) => {
+  on('fs.stat', (_$: unknown, e: any) => ({ value: { kind: 'file', size: /dev/.test(e.path) ? 9_000_000 : 1200, mtimeMs: 1, isLink: false, version: 1 } }) as never)
+  on('fs.read', (_$: unknown, e: any) => { if (e.as !== 'bytes') throw new Error('ENOENT'); okunan.push(e.path); return { value: { base64: 'QUJD' } } as never })
+}
+
+test('senaryo: kota doluyken de danışman kareyi görür — hafif kontrole üyenin baktığı kare eklenir, çok büyük dosya eklenmez', async ($, on) => {
+  const okunan: string[] = []; dosyalar(on, okunan)
+  const t = kur($, on, { plan: KARE_PLANI })
+  await t.ac(); await t.ekip('bir kare render al')
+  await t.bitir('ekip:sahne', KARE_RAPORU)
+  const hafif = () => t.istem.find(e => /SON KONTROL/.test(String(e.prompt)))
+  await bekle(() => Boolean(hafif()))
+  expect(okunan).toEqual(['/is/kontak.png'])
+  const ek = hafif().promptMessages?.[0]?.content?.filter((b: any) => b.type === 'image')
+  expect(ek).toEqual([{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'QUJD' } }])
+  expect(String(hafif().prompt)).toMatch(/GÖRSEL KONTROL \(zorunlu\): ekteki 1 kareye[\s\S]*\/is\/kontak\.png/)
+  expect(String(hafif().prompt)).not.toMatch(/görsel kontrol yapılmadı/)
+})
+
+test('senaryo: motor görsel kabul etmiyorsa hafif kontrol düz metinle yapılır ve kareye bakılmadığı yazılır', async ($, on) => {
+  dosyalar(on, [])
+  const t = kur($, on, { plan: KARE_PLANI, gorselYok: true })
+  await t.ac(); await t.ekip('bir kare render al')
+  await t.bitir('ekip:sahne', KARE_RAPORU)
+  const metin = () => t.istem.find(e => /SON KONTROL/.test(String(e.prompt)) && !e.promptMessages)
+  await bekle(() => Boolean(metin()))
+  expect(String(metin().prompt)).toMatch(/görsel kontrol yapılmadı/)
+})
+
+test('karar satırı: kalın yazılsa da okunur, birden çoksa sonuncusu geçerlidir; "KARAR GEREKİR" karar sayılmaz', () => {
+  expect(kararOku('Tablo\n**KARAR:** ONAY')).toEqual({ durum: 'onay', neden: '' })
+  expect(kararOku('**KARAR: RET — yazı okunmuyor**')).toEqual({ durum: 'ret', neden: 'yazı okunmuyor' })
+  expect(kararOku('`KARAR: ONAY`').durum).toBe('onay')
+  expect(kararOku('Önceki KARAR: RET — gren nedeniydi, giderilmiş.\nKARAR: ONAY').durum).toBe('onay')
+  expect(kararOku('KARAR GEREKİR: ONAY mı RET mi').durum).toBe('hata')
+})
+
+test('senaryo: kontrol cevabı karar satırı olmadan biterse iş belirsiz kalmaz — karar tek satır olarak yeniden istenir ve rapora geçer', async ($, on) => {
+  const t = kur($, on, { plan: KARE_PLANI, kontrol: p => /karar satırı olmadan bitti/.test(p) ? 'KARAR: RET — yazı okunmuyor' : '| Kontrol | Sonuç |\n| kare | yar' })
+  await t.ac(); await t.ekip('bir kare render al')
+  await t.bitir('ekip:sahne', 'ÖZET: kare render alındı, render/kare.png dosyasına yazıldı, 960x540.')
+  await bekle(() => t.rapor.some(x => /Ekip sonucu/.test(x)))
+  const son = t.rapor.find(x => /Ekip sonucu/.test(x))!
+  expect(son).toMatch(/RET — yazı okunmuyor/); expect(son).not.toMatch(/karar satırı yok/)
+  expect(t.istem.filter(e => /karar satırı olmadan bitti/.test(String(e.prompt)))).toHaveLength(1)   // bir kez sorulur
+})
+
+test('senaryo: oturumda klasör değişse de son rapor proje köküne yazılır; göreli kare yolu da proje kökünden okunur', async ($, on) => {
+  const okunan: string[] = []; dosyalar(on, okunan)
+  const t = kur($, on, { plan: KARE_PLANI })
+  await t.ac(); await t.ekip('bir kare render al')
+  await t.bitir('ekip:sahne', 'ÖZET: kare hazır.\nBAKILDI: render/kare.png — boş değil.')
+  await bekle(() => t.yazilan.length > 0)
+  expect(t.yazilan).toHaveLength(1); expect(t.yazilan[0]).toMatch(/^\/proje\/\.claude\/ekip-raporlari\/.+\.md$/)
+  expect(okunan).toEqual(['/proje/render/kare.png'])
+})
+
 test('senaryo: .blend olan klasörde açılan oturumda video/3B ekibi hazır gelir', async ($, on) => {
   const t = kur($, on, { kok: ['trafo.blend', 'notlar.md'] })
   await t.ac()
   expect(t.kayit.map(k => k.name)).toEqual(expect.arrayContaining(['danisman', 'blender-uzmani', 'video-uretici']))
   expect(t.son('blender-uzmani').prompt).toContain(ALANLAR.blender.not)
+  expect([...new Set(t.listelenen)]).toEqual(['/proje'])                                  // oturumun o anki klasörü değil, proje kökü taranır
 })

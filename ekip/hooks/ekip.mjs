@@ -3,7 +3,7 @@ import { svgSerit, svgDusunuyor, yuvarla } from "./svgsahne.mjs";
 import { sadeSvg, yuzde5, sureKisa, eylemOzeti } from "./sade.mjs";
 import { KART_DOSYA, SINIR_KURALLARI, kartDogrula, kartMetni, komutDenetle, yazmaDenetle, betikler, ustDizinler, envAdlari, yerelImportlar, envDosyasi, envDosyaYollari } from "./sinir.mjs";
 import { KURALLAR, KARAR_ILKESI, ISCI_FORMAT, KADEME_EK, ESIK, UZMAN_MODEL, HIZLI_MODEL, modelSec, kademe, dosyaCakismalari, yogunMu, bayrak, t2Mi, brifIzinli, uyeTablosu, brifDogrula, brifMetni, butce, butceUygula, BUTCE_AYAR, HAFIF_MODEL, MODEL_PROFILI_VARSAYILAN, profilMetni, projeProfili, stratejiEskiMi, stratejiMetni, profilDogrula, eforSec } from "./kurallar.mjs";
-import { ALANLAR, ALAN_PLAN, GORSEL_DEGER, alanSec, alanAraclari, aracSatiri, uyeAraclari, uretimIstegiMi, gorselMi, kontrolNotu } from "./alanlar.mjs";
+import { ALANLAR, ALAN_PLAN, GORSEL_DEGER, alanSec, alanAraclari, aracSatiri, uyeAraclari, uretimIstegiMi, gorselMi, kontrolNotu, bakilanKareler, goruntuTuru } from "./alanlar.mjs";
 
 const P = "ekip";
 const KOSULAR = { plugin: "ekip", key: "kosular" };
@@ -769,10 +769,12 @@ async function ekipler($) {
 // Etkin ekip PROJE başına tutulur (eskiden tek, global "aktif" vardı: bir web projesinde
 // STM32 "Firmware ekibi" görünüyordu). Kayıt yoksa proje türünden seçilir.
 let projeKlasoru = ""; // session.start'ın cwd'si (yeniden yüklemede session.start yine gelir)
+/** Proje köküne göre tam yol: oturumda `cd` yapılınca motorun göreli yolu kayar, dosya başka klasöre yazılır. */
+const kokte = yol => (!projeKlasoru || /^([A-Za-z]:)?[\\/]/.test(yol) ? yol : `${projeKlasoru.replace(/[\\/]+$/, "")}/${yol}`);
 const aktifAnahtari = async () => `aktif:${projeKlasoru}`;
 async function varsayilanEkipAdi($) {
   try {
-    const ogeler = await $.fs.list();
+    const ogeler = await $.fs.list(projeKlasoru || undefined);
     return VARSAYILAN_EKIP[varsayilanTur(ogeler.map(o => o.name))];
   } catch {
     return VARSAYILAN_EKIP.yazilim;
@@ -1220,7 +1222,7 @@ async function sonRaporHazirla($, veri) {
 async function raporuYayinla($, baslik, md) {
   let dosya = "";
   const ad = `${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}_${String(baslik).replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 40)}.md`;
-  for (const yol of [`.claude/ekip-raporlari/${ad}`, `ekip-raporu_${ad}`]) { try { await $.fs.write(yol, md); dosya = yol; break; } catch {} }
+  for (const yol of [`.claude/ekip-raporlari/${ad}`, `ekip-raporu_${ad}`].map(kokte)) { try { await $.fs.write(yol, md); dosya = yol; break; } catch {} }
   let gonderildi = true;
   try { void Promise.resolve($.prompt.submit({ text: `${RAPOR_ONSOZ}${dosya ? `\n(Dosyası: ${dosya})` : ""}\n\n${md}` })).catch(() => {}); } catch { gonderildi = false; }
   return { dosya, gonderildi };
@@ -1327,7 +1329,7 @@ const ATLA = /^(node_modules|\.git|build|dist|debug|release|\.venv|venv|__pycach
 async function projeTara($) {
   const dosyalar = [], isaretler = [];
   let kok = [];
-  try { kok = await $.fs.list(); } catch { return projeProfili([]); }
+  try { kok = await $.fs.list(projeKlasoru || undefined); } catch { return projeProfili([]); }
   const adlar = kok.map(e => e.name);
   if (firmwareMi(adlar)) isaretler.push("firmware (CubeMX/PlatformIO)");
   if (adlar.includes("package.json")) isaretler.push("npm");
@@ -1337,7 +1339,7 @@ async function projeTara($) {
     if (dosyalar.length >= 400) break;
     if (e.kind === "file") dosyalar.push({ yol: e.name });
     else if (e.kind === "dir" && !ATLA.test(e.name) && !e.name.startsWith(".")) {
-      try { for (const a of (await $.fs.list(e.name)).slice(0, 120)) if (a.kind === "file") dosyalar.push({ yol: `${e.name}/${a.name}` }); } catch {}
+      try { for (const a of (await $.fs.list(kokte(e.name))).slice(0, 120)) if (a.kind === "file") dosyalar.push({ yol: `${e.name}/${a.name}` }); } catch {}
     }
   }
   return projeProfili(dosyalar.slice(0, 400), isaretler);
@@ -1762,21 +1764,39 @@ async function turBitti($, no) {
 }
 
 // ── Son kontrol (§7): iş bitince danışman doğrular; tam = Fable ajanı dosyaları okur, hafif = yalnız çıktılar ──
-export const kararOku = t => { const m = String(t ?? "").match(/KARAR:\s*(ONAY|RET)\b\s*[—–-]?\s*(.*)/i); return m ? { durum: m[1].toLowerCase() === "onay" ? "onay" : "ret", neden: m[2].trim().slice(0, 600) } : { durum: "hata", neden: "karar satırı yok" }; };
+/** Danışmanın karar satırı (saf): sonuncusu geçerlidir; kalın/kod işaretiyle yazılmış olabilir. */
+export const kararOku = t => {
+  const m = [...String(t ?? "").matchAll(/KARAR[*_`\s]*:[*_`\s]*(ONAY|RET)\b[*_`\s]*[—–-]?\s*(.*)/gi)].at(-1);
+  return m ? { durum: m[1].toLowerCase() === "onay" ? "onay" : "ret", neden: m[2].replace(/[*_`\s]+$/, "").slice(0, 600) } : { durum: "hata", neden: "karar satırı yok" };
+};
 /** Bu koşuları yapan üyelerin iş alanları (saf, yinelenmeden). */
 export const kosuAlanlari = (ekip, kosular) => [...new Set((kosular ?? []).map(x => rolu(ekip, String(x.tip).slice(P.length + 1))?.alan).filter(Boolean))];
-export function sonKontrolPrompt({ baslik, rapor, kosular, yogun, maddeler, alanlar, hafif }) {
+export function sonKontrolPrompt({ baslik, rapor, kosular, yogun, maddeler, alanlar, hafif, kare }) {
   const ciktilar = kosular.slice(-16).map(x => `### ${x.tip.slice(P.length + 1)} (${kademe(x.model)}, ${x.durum}) — ${x.aciklama}\n${tek(x.cikti, 1500)}`).join("\n\n");
   return `SON KONTROL — ${baslik}. Ekibin işi bitti; son kontrol sende (kurallar §7).\n` +
     "Kullanıcı kararları ekibe bıraktı: 'kullanıcı kararı bekleniyor' ya da 'tercihe aykırı' diye bırakılmış madde varsa RET ver ve nedenine 'karar ekipte; yapılmalı' yaz. Kullanıcının istekte açıkça yazdığı yöntem eski tercihlerden önce gelir.\n" +
     "İşçilerin iddia ettiği değişiklikleri dosyalardan doğrula (Read/Grep): bitiş ölçütü sağlandı mı, diff disiplini korunmuş mu, gözden kaçan risk var mı. Yeni iş başlatma, kod yazma.\n" +
-    kontrolNotu(alanlar, { hafif }) +
+    kontrolNotu(alanlar, { hafif, kare }) +
     (yogun ? "Biçim (≤20 satır): | Kontrol | Sonuç | Kanıt (dosya:satır) | tablosu, sonra en fazla 3 madde.\n" : "Biçim: en fazla 5 satır.\n") +
     'Son satır zorunlu: "KARAR: ONAY" ya da "KARAR: RET — <tek cümle neden>".\n\n' +
     (maddeler?.length ? `İstek maddeleri (ekibin beyanı; her birini doğrula, gerekçesiz yapılmayan varsa RET):\n${maddeListesi(maddeler)}\n\n` : "") +
     (rapor ? `Danışman raporu:\n${tek(rapor, 2500)}\n\n` : "") + ciktilar;
 }
 let sonKontrolZamani = 0; // elle/ana oturum işleri: bu andan sonra bitenler kontrol edilir
+const KARE_TOPLAM = 2_400_000; // bayt: motor tek çağrıda 3,5 MiB kabul eder, base64 üçte bir büyütür
+async function kareleriOku($, kosular) {
+  const alinan = []; let toplam = 0;
+  for (const yol of bakilanKareler(kosular.map(x => x.cikti), 6).map(kokte)) {
+    if (alinan.length === 3) break;
+    try {
+      const { size } = await $.fs.stat(yol);
+      if (!size || toplam + size > KARE_TOPLAM) continue;
+      const { base64 } = await $.fs.read(yol, { as: "bytes" });
+      if (base64) { alinan.push({ yol, base64 }); toplam += size; }
+    } catch {} // okunamayan kare atlanır
+  }
+  return alinan;
+}
 async function sonKontrol($, kapsam) {
   sonKontrolZamani = Date.now();
   sonKapsam = kapsam;
@@ -1789,12 +1809,27 @@ async function sonKontrol($, kapsam) {
     const r = await baslat($, "danisman", sonKontrolPrompt({ ...kapsam, alanlar }));
     if (r.agentId) { await $.state.set(SON_KONTROL, { id: r.agentId, durum: "bekliyor", baslik: kapsam.baslik }); return; }
   }
-  // Kritik bütçe ya da ajan başlamadı: hafif kontrol, yalnız çıktılar üzerinden.
-  const r = await fable($, { system: ROLLER.danisman.prompt, prompt: `${sonKontrolPrompt({ ...kapsam, alanlar, hafif: true })}\n\n(Hafif kontrol: dosya okuyamazsın; yalnız çıktılara dayan, kanıt sütununa "çıktı" yaz.)`, maxTokens: 1200, timeoutMs: 120_000 });
+  // Kritik bütçe ya da ajan başlamadı: hafif kontrol, tek çağrı. Dosya okuyamaz; görsel işte üyenin baktığı kareler çağrıya eklenir.
+  const hafifSor = kareler => {
+    const dayanak = kareler.length ? `çıktılara ve ekteki karelere dayan (sırayla: ${kareler.map(x => x.yol).join(", ")}), kanıt sütununa "çıktı" ya da kare adını yaz` : 'yalnız çıktılara dayan, kanıt sütununa "çıktı" yaz';
+    const metin = `${sonKontrolPrompt({ ...kapsam, alanlar, hafif: true, kare: kareler.length })}\n\n(Hafif kontrol: dosya okuyamazsın; ${dayanak}.)`;
+    const ek = kareler.map(x => ({ type: "image", source: { type: "base64", media_type: goruntuTuru(x.yol), data: x.base64 } }));
+    return fable($, { system: ROLLER.danisman.prompt, prompt: ek.length ? [{ role: "user", content: [{ type: "text", text: metin }, ...ek] }] : metin, effort: "medium", maxTokens: 8000, timeoutMs: 180_000 }); // sınır düşünme payıyla ortak: 1200'de karar satırı kesiliyordu
+  };
+  const kareler = gorselMi(alanlar) ? await kareleriOku($, kapsam.kosular) : [];
+  let r = await hafifSor(kareler);
+  if (kareler.length && !r.isAnswered && !r.kota && r.reason !== "aborted") r = await hafifSor([]); // eski motor görüntü almaz
   await sonKontrolBitti($, kapsam.baslik, r.isAnswered ? r.text : `Son kontrol alınamadı: ${r.reason}`, r.isAnswered, notu(r));
 }
 async function sonKontrolBitti($, baslik, metin, basarili, ek = {}) {
-  const k = basarili ? kararOku(metin) : { durum: "hata", neden: "danışmana ulaşılamadı" };
+  let k = basarili ? kararOku(metin) : { durum: "hata", neden: "danışmana ulaşılamadı" };
+  // Cevap kesildiyse ya da karar unutulduysa iş belirsiz kalmasın: kısa bir çağrıyla yalnız karar satırı istenir (bir kez).
+  if (basarili && k.durum === "hata") {
+    const r = await fable($, { system: ROLLER.danisman.prompt, effort: "low", maxTokens: 4000, timeoutMs: 90_000,
+      prompt: `SON KONTROL — ${baslik}: kontrol notun karar satırı olmadan bitti. Yeni kontrol yapma; aşağıdaki notuna göre yalnız tek satır yaz: "KARAR: ONAY" ya da "KARAR: RET — <tek cümle neden>".\n\nNotun:\n${String(metin).slice(0, 6000)}` });
+    const ikinci = kararOku(r.isAnswered ? r.text : "");
+    if (ikinci.durum !== "hata") k = ikinci;
+  }
   await $.state.set(SON_KONTROL, { durum: k.durum, baslik, neden: k.neden });
   await $.state.set(DANISMAN, { soru: `Son kontrol — ${baslik}`, cevap: String(metin).slice(0, 9000), durum: basarili ? "bitti" : "hata", ...ek });
   const bildirim = k.durum === "onay" ? `✔ Son kontrol ONAY — ${baslik}` : k.durum === "ret" ? `✖ Son kontrol RET — ${tek(k.neden, 60)}` : `⚠ Son kontrol: ${k.neden}`;

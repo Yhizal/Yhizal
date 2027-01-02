@@ -3,7 +3,7 @@
 // bağlayıcı araçları, tur değerlendirmesi, son kontrol.
 // Yönergelerdeki komutlar Blender 4.0.2 ve ffmpeg 6.1 ile denendi (2 Ocak 2027).
 
-const BAKILDI = `Raporda her görüntü/video için: "BAKILDI: <dosya> — <gördüğün kusur ve düzelttiğin>"; dosya baktığın PNG'dir, silme: danışman da açıp bakacak.`;
+const BAKILDI = `Raporda her görüntü/video için: "BAKILDI: <tam yol> — <gördüğün kusur ve düzelttiğin>"; dosya baktığın PNG'dir, silme: danışman da açıp bakacak.`;
 
 export const ALANLAR = {
   blender: {
@@ -25,7 +25,7 @@ export const ALANLAR = {
 1. Önce bak: \`ffmpeg -version\`. Yoksa kur (winget install -e --id Gyan.FFmpeg) ve KURULDU diye yaz; PATH bu oturumda yenilenmez, tam yolla çağır. Kuramazsan "ARAÇ GEREKİR: ffmpeg" yaz ve bitir.
 2. Sıra: sahne listesi (saniye · ekranda ne · yazı · ses; tek .md dosyası) → düşük çözünürlüklü taslak → bak–düzelt → tam kalite.
 3. BAK–DÜZELT (en çok 3 tur): kareleri tek görselde topla ve Read ile AÇ: \`ffmpeg -i taslak.mp4 -vf "fps=1,scale=320:-1,tile=4x3" -frames:v 1 kontak.png\` (fps'i süreye göre seç). Yazı okunuyor mu, ğ/ş/İ doğru mu, siyah/boş kare, geçiş, hareket yönü, sahne listesine uyum. Bakmadığın videoya "hazır" deme.
-4. Türkçe yazıyı komut satırına gömme: UTF-8 dosyadan ver (drawtext textfile= ya da .srt/.ass) ve yazı tipi dosyasını açıkça belirt.
+4. Türkçe yazıyı komut satırına gömme: UTF-8 dosyadan ver (drawtext textfile= ya da .srt/.ass; \`printf '%s'\` ile yaz, sonda satır sonu kalmasın) ve yazı tipi dosyasını açıkça belirt.
 5. Teslim: MP4, H.264, yuv420p, +faststart (telefonda ve PowerPoint'te açılır); süre, çözünürlük ve kare hızını \`ffprobe\` ile doğrula. Telifi belirsiz müzik/görsel kullanma. Video dosyalarını git'e ekleme. ${BAKILDI}`,
   },
   arge: {
@@ -108,14 +108,23 @@ export function uyeAraclari(alan, { blender = [], servisler = [] } = {}) {
 
 // ── Denetim ──
 /** Tur değerlendirmesine eklenir: bakılmamış görüntü bitmiş sayılmaz; çok uzun render için boşuna görev verilmez. */
-export const GORSEL_DEGER = `GÖRSEL İŞ: işçi çıktısında "BAKILDI: <dosya>" satırı olmayan görüntü/video maddesi en çok "kismen"dir; "sonraki"de aynı üyeye bak–düzelt görevi ver. "UZUN RENDER:" ve "ARAÇ GEREKİR: Blender/ffmpeg" satırları dış engeldir: maddeyi "kismen" say, satırı notuna aynen yaz, bunun için yeni görev verme.`;
+export const GORSEL_DEGER = `GÖRSEL İŞ: işçi çıktısında "BAKILDI:" satırı olmayan görüntü/video maddesi en çok "kismen"dir; "sonraki"de aynı üyeye bak–düzelt görevi ver. "UZUN RENDER:" ve "ARAÇ GEREKİR: Blender/ffmpeg" satırları dış engeldir: maddeyi "kismen" say, satırı notuna aynen yaz, bunun için yeni görev verme.`;
 export const gorselMi = alanlar => (alanlar ?? []).some(a => ALANLAR[a]?.gorsel);
-/** Son kontrol istemine eklenen alan denetimi (saf). hafif: danışman dosya okuyamıyor (kritik bütçe). */
-export function kontrolNotu(alanlar, { hafif = false } = {}) {
+/** Üyelerin "BAKILDI:" satırlarındaki görüntüler (saf). Son üye önce: teslim onundur. "D/…" kısaltması rapordaki D=<klasör> ile açılır. */
+export function bakilanKareler(ciktilar, n = 3) {
+  const yol = /(?<![\w/\\])(?:[A-Za-z]:[\\/][^\n"'`|<>*?]*?|[^\s"'`|<>*?:,;()]*?)\.(?:png|jpe?g|webp)\b/gi;
+  return [...new Set([...(ciktilar ?? [])].reverse().flatMap(c => {
+    const s = String(c ?? ""), kisa = new Map([...s.matchAll(/\b([A-Z]\w{0,11})\s*=\s*["'`]?((?:[A-Za-z]:[\\/]|\/)[^\s"'`|(),;]+)/g)].map(m => [m[1], m[2].replace(/[\\/]+$/, "")]));
+    return [...s.matchAll(/BAKILDI:(.*)/g)].flatMap(m => m[1].match(yol) ?? []).map(y => y.replace(/^[A-Z]\w{0,11}(?=[\\/])/, k => kisa.get(k) ?? k));
+  }))].slice(0, n);
+}
+export const goruntuTuru = yol => `image/${/\.png$/i.test(yol) ? "png" : /\.webp$/i.test(yol) ? "webp" : "jpeg"}`;
+/** Son kontrol istemine eklenen alan denetimi (saf). hafif: danışman dosya okuyamıyor (kritik bütçe); kare: çağrıya eklenen görüntü sayısı. */
+export function kontrolNotu(alanlar, { hafif = false, kare = 0 } = {}) {
   const s = [];
-  if (gorselMi(alanlar)) s.push(hafif
+  if (gorselMi(alanlar)) s.push(hafif && !kare
     ? `GÖRSEL KONTROL: bu kontrolde görüntü açılamıyor; kararı yalnız teknik ölçüte göre ver ve "görsel kontrol yapılmadı" yaz.`
-    : `GÖRSEL KONTROL (zorunlu): üretilen kareyi ya da kontak baskıyı (PNG) Read ile AÇ ve kendi gözünle bak. Dosya yoksa ya da bakmadıysan ONAY verme. İstenen şey mi; hareket ve akış yönü mantıklı mı; ışık, malzeme ve kadraj profesyonel mi; yazı okunuyor mu; kusur (iç içe geçme, siyah kare, kesilme) var mı? "İdare eder" ONAY değildir: RET ver ve nedenine düzeltilecek en fazla 3 somut şeyi yaz.`);
+    : `GÖRSEL KONTROL (zorunlu): ${hafif ? `ekteki ${kare} kareye kendi gözünle bak.` : "üretilen kareyi ya da kontak baskıyı (PNG) Read ile AÇ ve kendi gözünle bak. Dosya yoksa ya da bakmadıysan ONAY verme."} İstenen şey mi; hareket ve akış yönü mantıklı mı; ışık, malzeme ve kadraj profesyonel mi; yazı okunuyor mu; kusur (iç içe geçme, siyah kare, kesilme) var mı? "İdare eder" ONAY değildir: RET ver ve nedenine düzeltilecek en fazla 3 somut şeyi yaz.`);
   if ((alanlar ?? []).includes("arge")) s.push("KAYNAK KONTROLÜ: rapordaki en önemli 3 sayıyı seç: yanında kaynak bağlantısı ya da hesap betiği var mı, birimi tutuyor mu? Kaynaksız standart maddesi ya da sınır değeri varsa RET.");
   return s.length ? `${s.join("\n")}\n` : "";
 }
