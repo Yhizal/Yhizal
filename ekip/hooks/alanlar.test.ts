@@ -46,11 +46,14 @@ test('çalışma biçimleri: bak–düzelt kanıtı, render süresi ve kaynak ku
   expect(ALANLAR.blender.not).toMatch(/blender -b -P/)
   expect(ALANLAR.blender.not).toMatch(/timeout 600000/)                                   // araç çağrısı öntanımlı 2 dk'da kesilir
   expect(ALANLAR.blender.not).toMatch(/UZUN RENDER:/)
+  expect(ALANLAR.blender.not).toMatch(/pip install bpy/)                                  // bulut/Linux: apt'taki 4.0.2 gürültü gidericisiz, pip'teki güncel ve gidericili (denendi)
+  expect(ALANLAR.blender.not).toMatch(/channelbags[\s\S]*set_sharp_from_angle/)            // Blender 5.x'te kalkan iki API (5.3.1'de denendi)
+  for (const a of ['blender', 'video'] as const) expect(ALANLAR[a].not).toMatch(/istekte olmayan teknik değer/)   // canlı koşuda üye etikete uydurma "36 kV 8 kN" yazdı
   expect(ALANLAR.video.not).toMatch(/yuv420p/)
   expect(ALANLAR.video.not).toMatch(/printf '%s'/)                                        // sondaki satır sonunu truncate ile kesmeye kalkmasın: güvenlik sınırı durdurur
   expect(ALANLAR.arge.gorsel).toBeFalsy()
   expect(ALANLAR.arge.not).toMatch(/DOĞRULANMADI/)
-  for (const a of Object.values(ALANLAR) as any[]) expect(a.not.length).toBeLessThan(1900)   // her üyede sistem talimatına girer: token
+  for (const a of Object.values(ALANLAR) as any[]) expect(a.not.length).toBeLessThan(2000)   // her üyede sistem talimatına girer: token
   expect(ALAN_PLAN.length).toBeLessThan(1500)
   for (const a of Object.keys(ALANLAR)) expect(ALAN_PLAN).toContain(`"${a}"`)
 })

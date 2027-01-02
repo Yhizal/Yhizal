@@ -32,9 +32,10 @@ Ekip bu üç işi istekten anlar; ayrı komut yok. `/ekip` ile ne istediğini ya
 | Video | `/ekip şu ekran kaydından 60 saniyelik Türkçe altyazılı tanıtım videosu çıkar` | `winget install -e --id Gyan.FFmpeg` |
 | AR-GE | `/ekip XLPE ve EPR kablo ek malzemesini karşılaştır, kaynaklı rapor ve hesap ver` | yok |
 
-Kurulumdan sonra Claude'u yeniden başlat: açık pencere yeni programı görmez.
+Kurulumdan sonra Claude'u yeniden başlat: açık pencere yeni programı görmez. Telefondan (bulut oturumunda) çalışırken kurulum gerekmez: ekip Blender'ın resmî `bpy` paketini ve ffmpeg'i kendisi kurar.
 
-- **Kalite denetimi:** üye çıkan kareyi açıp bakar ve en çok üç turda düzeltir; son kontrolde danışman aynı kareye kendi bakar, beğenmezse geri gönderir.
+- **Kalite denetimi:** üye çıkan kareyi açıp bakar ve en çok üç turda düzeltir; son kontrolde danışman aynı kareye kendi bakar (kota azken de), beğenmezse geri gönderir.
+- **Uydurma değer yok:** istemediğin anma değeri (kV, kN), marka ya da logo görüntüye yazılmaz; etikette istiyorsan değeri istekte ver.
 - **Uzun render:** toplamı 30 dakikayı aşacaksa ekip başlatmaz; hazır komutu ve tahmini süreyi raporda verir.
 - **Kredi harcayan servisler:** Magnific ve Canva bağlı olsa da kapalı durur. Kullanmak için isteğe adını yaz: "Magnific ile …".
 - **Blender bağlayıcısı şart değil:** ekip Blender'ı komut satırından sürer. Bağlayıcı yalnız *açık duran* Blender penceresinde çalışmak için gerekir (resmî olanı Blender 5.1 ve üstünü ister); bağlıysa araçları kendiliğinden Blender üyesine verilir.

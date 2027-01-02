@@ -3,6 +3,7 @@
 // bağlayıcı araçları, tur değerlendirmesi, son kontrol.
 // Yönergelerdeki komutlar Blender 4.0.2 ve ffmpeg 6.1 ile denendi (2 Ocak 2027).
 
+const UYDURMA = "Görüntüye istekte olmayan teknik değer (kV, A, kN), marka ya da logo yazma.";
 const BAKILDI = `Raporda her görüntü/video için: "BAKILDI: <tam yol> — <gördüğün kusur ve düzelttiğin>"; dosya baktığın PNG'dir, silme: danışman da açıp bakacak.`;
 
 export const ALANLAR = {
@@ -11,9 +12,9 @@ export const ALANLAR = {
     araclar: ["Read", "Glob", "Grep", "Edit", "Write", "Bash"],
     metin: /blender|\.blend\b|\bbpy\b/i,
     not: `BLENDER ÇALIŞMA BİÇİMİ
-1. Önce programı bul: \`blender --version\`; Windows'ta PATH'te yoksa "C:/Program Files/Blender Foundation/*/blender.exe". Hiç yoksa kur (winget install -e --id BlenderFoundation.Blender) ve KURULDU diye yaz; PATH bu oturumda yenilenmez, tam yolla çağır. Kuramazsan "ARAÇ GEREKİR: Blender" yaz ve bitir. API adları sürüme göre değişir: hata alınca tahmin etme, o sürümde dir() ile bak.
-2. Sahneyi projede duran TEK betikten kur (\`blender -b -P betik.py\`): boş sahneden başlar, her çalıştırmada aynı sonucu verir. Ölçüler en üstte adlandırılmış sabitler, birim metre; nesne ve malzeme adları anlamlı. Profesyonel görünüm: kenarlarda küçük pah, pürüzlülüğü doğru malzeme, üç noktalı ışık ve yumuşak gölge, 50-85 mm kamera. .blend dosyasını da kaydet.
-3. BAK–DÜZELT (en çok 3 tur): az örnekle ≤960 px kare al, Read ile AÇ ve eleştir: doğru nesne mi, oran, ışık, malzeme, kadraj, iç içe geçme, zemine oturma, yazıda ğ/ş/İ. Animasyonda baş–orta–son kareyi tek görselde yan yana koy: dönme, hareket ve akış yönü mantıklı mı. Bakmadığın görüntüye "hazır" deme.
+1. Programı bul: \`blender --version\`; Windows'ta PATH'te yoksa "C:/Program Files/Blender Foundation/*/blender.exe". Yoksa kur ve KURULDU yaz: Windows'ta winget install -e --id BlenderFoundation.Blender (PATH bu oturumda yenilenmez, tam yolla çağır); Linux/bulutta \`pip install bpy\` (Python 3.11/3.13; \`python betik.py\` ile çalışır; apt sürümü gürültü gidericisiz). Kuramazsan "ARAÇ GEREKİR: Blender" yaz ve bitir. Blender 5'te \`action.fcurves\` (→ layers, strips, channelbags) ve \`use_auto_smooth\` (→ set_sharp_from_angle) yok; API hatasında tahmin etme, dir() ile bak.
+2. Sahneyi projede duran TEK betikten kur (\`blender -b -P betik.py\`): boş sahneden başlar, hep aynı sonucu verir. Ölçüler en üstte adlı sabit, birim metre; nesne ve malzeme adları anlamlı. Profesyonel görünüm: kenarlarda küçük pah, pürüzlülüğü doğru malzeme, üç noktalı ışık ve yumuşak gölge, 50-85 mm kamera. ${UYDURMA} .blend dosyasını da kaydet.
+3. BAK–DÜZELT (en çok 3 tur): az örnekle ≤960 px kare al, Read ile AÇ ve eleştir: doğru nesne mi, oran, ışık, malzeme, kadraj, iç içe geçme, zemine oturma, yazıda ğ/ş/İ. Animasyonda baş–orta–son kareyi tek görselde yan yana koy: dönme, hareket ve akış yönü mantıklı mı.
 4. RENDER'I BİTİR: önce son kalitede bir karenin süresini ölç; toplam = kare × süre. Uzunsa ucuzlat (EEVEE ya da az örnek + gürültü giderme, 1920×1080, 24-30 kare/sn; Cycles'ta ekran kartı: komut sonuna \`-- --cycles-device OPTIX\`). PNG kareleri proje içinde render/ altına, ≤6 dk'lık parçalarla al (\`blender -b sahne.blend -s 1 -e 60 -a\`, Bash çağrısına timeout 600000 ver), sonra ffmpeg ile birleştir. Yalnız toplam 30 dk'yı aşıyorsa başlatma: "UZUN RENDER: <hazır komut> — ~<dk> dk" yaz.
 5. Render çıktısını git'e ekleme. Çözünürlük, kare sayısı ve ölçülen süreyi yaz. ${BAKILDI}`,
   },
@@ -22,11 +23,11 @@ export const ALANLAR = {
     araclar: ["Read", "Glob", "Grep", "Edit", "Write", "Bash"],
     metin: /video|ffmpeg|remotion|\.mp4\b|\bmp4\b/i,
     not: `VİDEO ÇALIŞMA BİÇİMİ
-1. Önce bak: \`ffmpeg -version\`. Yoksa kur (winget install -e --id Gyan.FFmpeg) ve KURULDU diye yaz; PATH bu oturumda yenilenmez, tam yolla çağır. Kuramazsan "ARAÇ GEREKİR: ffmpeg" yaz ve bitir.
+1. Önce bak: \`ffmpeg -version\`. Yoksa kur ve KURULDU yaz: Windows'ta winget install -e --id Gyan.FFmpeg (PATH bu oturumda yenilenmez, tam yolla çağır), Linux'ta apt-get install -y ffmpeg. Kuramazsan "ARAÇ GEREKİR: ffmpeg" yaz ve bitir.
 2. Sıra: sahne listesi (saniye · ekranda ne · yazı · ses; tek .md dosyası) → düşük çözünürlüklü taslak → bak–düzelt → tam kalite.
 3. BAK–DÜZELT (en çok 3 tur): kareleri tek görselde topla ve Read ile AÇ: \`ffmpeg -i taslak.mp4 -vf "fps=1,scale=320:-1,tile=4x3" -frames:v 1 kontak.png\` (fps'i süreye göre seç). Yazı okunuyor mu, ğ/ş/İ doğru mu, siyah/boş kare, geçiş, hareket yönü, sahne listesine uyum. Bakmadığın videoya "hazır" deme.
 4. Türkçe yazıyı komut satırına gömme: UTF-8 dosyadan ver (drawtext textfile= ya da .srt/.ass; \`printf '%s'\` ile yaz, sonda satır sonu kalmasın) ve yazı tipi dosyasını açıkça belirt.
-5. Teslim: MP4, H.264, yuv420p, +faststart (telefonda ve PowerPoint'te açılır); süre, çözünürlük ve kare hızını \`ffprobe\` ile doğrula. Telifi belirsiz müzik/görsel kullanma. Video dosyalarını git'e ekleme. ${BAKILDI}`,
+5. Teslim: MP4, H.264, yuv420p, +faststart (telefonda ve PowerPoint'te açılır); süre, çözünürlük ve kare hızını \`ffprobe\` ile doğrula. Telifi belirsiz müzik/görsel kullanma. ${UYDURMA} Ara ürünleri alt klasöre koy: teslim dosyası tek olsun, git'e ekleme. ${BAKILDI}`,
   },
   arge: {
     araclar: ["Read", "Glob", "Grep", "Edit", "Write", "Bash", "WebSearch", "WebFetch"],

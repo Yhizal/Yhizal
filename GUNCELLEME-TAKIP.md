@@ -26,6 +26,8 @@ Haftalık takip bu dosyadaki "son bakılan sürüm"den sonrasını okur.
 - Model çağrısına görüntü eklemek (`$.model.complete` içinde `messages`) bulut oturumunda kapalı ("a cloud session takes no messages", 2.1.358'de denendi) ve eski motorlarda yok.
   Görsel denetim bu yüzden ajanla yapılır: danışman PNG'yi kendi açar.
 
+- Blender notu (`alanlar.mjs`) iki sürümde denendi: 4.0.2 ve 5.3.1 (`pip install bpy`, Python 3.13). Yeni ana sürüm çıkınca notun 1. maddesindeki API adlarını yeniden dene.
+
 ## Bekleyen fırsatlar (henüz uygulanmadı)
 - ekip, KARAR: danışman (Fable) eforu 24 Aralık'ta kendiliğinden `medium` → `high` oldu. Model izcisi overview sayfasındaki "Default effort"
   satırını okuyor; o satır API varsayılanı (`high`), Claude Code'un Fable 5.2 varsayılanı ise `medium` (model-config belgesi). Eforun süreye ve
