@@ -20,6 +20,8 @@ claude plugin update diff-disiplin@yusuf-mods
 claude plugin update kota-cubugu@yusuf-mods
 ```
 
+Güncellemeden sonra açık oturumda `/reload-plugins` yaz: yeni sürüm o oturumda devreye girer, süren iş (render, sunucu) kapanmaz. Olmazsa Claude'u yeniden başlat.
+
 Depo herkese açık olduğu için giriş yapmak gerekmez. Eklentiler kullanıcı hesabına ait ayarlara kurulur; her bilgisayarda bir kez yapılır.
 
 ## Video, Blender ve AR-GE işleri
@@ -36,7 +38,7 @@ Kurulumdan sonra Claude'u yeniden başlat: açık pencere yeni programı görmez
 
 - **Kalite denetimi:** üye çıkan kareyi açıp bakar ve en çok üç turda düzeltir; son kontrolde danışman aynı kareye kendi bakar (kota azken de), beğenmezse geri gönderir.
 - **Uydurma değer yok:** istemediğin anma değeri (kV, kN), marka ya da logo görüntüye yazılmaz; etikette istiyorsan değeri istekte ver.
-- **Uzun render:** toplamı 30 dakikayı aşacaksa ekip başlatmaz; hazır komutu ve tahmini süreyi raporda verir.
+- **Uzun render ya da dolu makine:** toplam 30 dakikayı aşacaksa, başka render/Docker işi sürüyorsa ya da boş bellek 4 GB'tan azsa ekip render başlatmaz ve çalışanı durdurmaz; hazır komutu, tahmini süreyi ve nedeni raporda verir.
 - **Kredi harcayan servisler:** Magnific ve Canva bağlı olsa da kapalı durur. Kullanmak için isteğe adını yaz: "Magnific ile …".
 - **Blender bağlayıcısı şart değil:** ekip Blender'ı komut satırından sürer. Bağlayıcı yalnız *açık duran* Blender penceresinde çalışmak için gerekir (resmî olanı Blender 5.1 ve üstünü ister); bağlıysa araçları kendiliğinden Blender üyesine verilir.
 - **Remotion** yalnız projede zaten varsa kullanılır: dört ve daha fazla çalışanı olan şirkette ücretli lisans ister.

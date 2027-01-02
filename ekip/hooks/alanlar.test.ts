@@ -46,6 +46,8 @@ test('çalışma biçimleri: bak–düzelt kanıtı, render süresi ve kaynak ku
   expect(ALANLAR.blender.not).toMatch(/blender -b -P/)
   expect(ALANLAR.blender.not).toMatch(/timeout 600000/)                                   // araç çağrısı öntanımlı 2 dk'da kesilir
   expect(ALANLAR.blender.not).toMatch(/UZUN RENDER:/)
+  // kullanıcının dizüstünde film çizimi ve Docker aynı belleği paylaşıyor (boş 89 MB): ekip üstüne render açmamalı, çalışanı da durdurmamalı
+  expect(ALANLAR.blender.not).toMatch(/başka render[^.]*Docker[^.]*boş bellek[^.]*başlatma[^.]*durdurma[\s\S]*UZUN RENDER:[^"]*<neden>/)
   expect(ALANLAR.blender.not).toMatch(/pip install bpy/)                                  // bulut/Linux: apt'taki 4.0.2 gürültü gidericisiz, pip'teki güncel ve gidericili (denendi)
   expect(ALANLAR.blender.not).toMatch(/channelbags[\s\S]*set_sharp_from_angle/)            // Blender 5.x'te kalkan iki API (5.3.1'de denendi)
   for (const a of ['blender', 'video'] as const) expect(ALANLAR[a].not).toMatch(/istekte olmayan teknik değer/)   // canlı koşuda üye etikete uydurma "36 kV 8 kN" yazdı
